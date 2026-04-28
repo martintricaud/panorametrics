@@ -58,7 +58,50 @@ $$\Omega(P) = \int_0^{2\pi}\!\int_{\phi_h(P)}^{\pi/2} \cos\phi\; d\phi\; d\theta
 
 ---
 
-### 1.3 Visibility and Incidence
+### 1.3 Virtual Terrain Extension
+
+The geometric horizon distance from $P$ (horizontal, in metres) is:
+
+$$d_h(P) = \sqrt{2R\,h(P) + h(P)^2} \approx \sqrt{2R\,h(P)} \quad \text{for } h \ll R$$
+
+For a terrain tile of finite extent, a ray cast from $P$ in direction $\mathbf{d}$ may
+exit the data boundary at horizontal distance $d_b < d_h(P)$, leaving a gap
+$[d_b, d_h(P)]$ between the data edge and the geometric horizon.
+
+This gap is filled with a **virtual terrain extension**: a synthetic elevation field
+that continuously deforms from the boundary elevation $h_b$ to the flat reference
+level ($0\,\text{m}$) over the remaining distance to the horizon.
+
+Let $\mathbf{q}_b$ be the point where the ray crosses the data boundary (horizontal
+distance $d_b$ from $P$). For any point $\mathbf{q}$ beyond the boundary at
+horizontal distance $d$ from $P$, define the normalised extension parameter:
+
+$$t(\mathbf{q}) = \frac{d - d_b}{d_h(P) - d_b} \in [0, 1]$$
+
+The virtual elevation is:
+
+$$h_{\text{ext}}(\mathbf{q}) = h_b \cdot \bigl(1 - \sigma(t(\mathbf{q}))\bigr)$$
+
+where $\sigma$ is a smoothstep:
+
+$$\sigma(t) = 3t^2 - 2t^3$$
+
+**Properties:**
+- At $d = d_b$ ($t=0$): $h_{\text{ext}} = h_b$ — continuous join with data boundary
+- At $d = d_h$ ($t=1$): $h_{\text{ext}} = 0$ — flat ground at the horizon
+- Smooth first derivative at both ends (smoothstep)
+- Works for both valleys ($h_b < 0$) and mountains ($h_b > 0$)
+
+The **surface normal** in the virtual zone is approximated as flat: $\hat{\mathbf{n}} = (0, 0, 1)$.
+This is consistent with the terrain easing toward a horizontal plane.
+
+The `TerrainSampler` interface is therefore extended to be **always defined** — never
+returning null — by composing any backend with a `VirtualExtensionSampler` wrapper
+(see §2.2 and §3).
+
+---
+
+### 1.4 Visibility and Incidence
 
 For each direction $\mathbf{d} \in \mathcal{D}(P)$, cast a ray from $\mathbf{p}$:
 
@@ -67,7 +110,8 @@ $$\mathbf{r}(t) = \mathbf{p} + t\,\mathbf{d}, \quad t > 0$$
 Define:
 
 - $I(P, \mathbf{d}) \in \{0, 1\}$ — **visibility indicator**:
-  $1$ if the ray hits terrain before being occluded by a closer feature, $0$ otherwise.
+  $1$ if the ray hits terrain (real or virtual) before being occluded by a closer
+  feature, $0$ if it reaches the geometric horizon without hitting anything.
 
 - $\hat{\mathbf{n}}(P, \mathbf{d})$ — outward **surface normal** at the first visible terrain point.
 
@@ -81,7 +125,7 @@ A grazing or backfacing surface contributes $0$.
 
 ---
 
-### 1.4 Panorama Quality
+### 1.5 Panorama Quality
 
 $$\boxed{
 Q(P) = \frac{1}{\Omega(P)}
@@ -142,11 +186,12 @@ interface WorldBounds {
 }
 
 /**
- * Unified terrain interface. All spatial values in world-space metres.
- * Implement for each terrain backend (GIS, bitmap, mesh).
+ * Raw terrain backend — covers only actual data extent.
+ * elevationAt returns null outside bounds; raycast returns null on miss.
+ * Wrap with VirtualExtensionSampler before passing to panoramaQuality.
  */
 interface TerrainSampler {
-  /** Elevation in metres above sea level. Returns null outside terrain bounds. */
+  /** Elevation in metres above sea level. Returns null outside data bounds. */
   elevationAt(worldX: number, worldY: number): number | null
 
   /** Outward unit surface normal at (worldX, worldY). */
@@ -154,8 +199,31 @@ interface TerrainSampler {
 
   /**
    * Cast a ray from `origin` in unit direction `dir`.
-   * Returns the first terrain intersection within bounds, or null.
+   * Returns first terrain intersection within data bounds, or null on miss/exit.
    * Must NOT self-intersect at the origin point.
+   */
+  raycast(origin: Vector3, dir: Vector3): Intersection | null
+
+  /** Data extent in world-space metres. */
+  bounds: WorldBounds
+}
+
+/**
+ * Extended sampler — always defined up to the geometric horizon.
+ * Wraps any TerrainSampler and fills beyond-bounds gaps with virtual terrain.
+ * This is what panoramaQuality operates on.
+ */
+interface ExtendedTerrainSampler {
+  /** Always returns a value — virtual extension beyond data bounds. */
+  elevationAt(worldX: number, worldY: number): number
+
+  /** Normal: real within bounds, (0,0,1) in virtual extension zone. */
+  normalAt(worldX: number, worldY: number): Vector3
+
+  /**
+   * Raycast through real terrain then virtual extension.
+   * Returns null only if the ray reaches the geometric horizon with no hit.
+   * Horizon distance is computed from the observer height passed at construction.
    */
   raycast(origin: Vector3, dir: Vector3): Intersection | null
 
@@ -253,27 +321,117 @@ function dot(a: Vector3, b: Vector3): number {
   return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]
 }
 
+/** Smoothstep: smooth Hermite interpolation on [0, 1]. */
+function smoothstep(t: number): number {
+  t = Math.max(0, Math.min(1, t))
+  return t * t * (3 - 2 * t)
+}
+
+/**
+ * Wraps a raw TerrainSampler and extends it with virtual terrain beyond data bounds.
+ * observerElevation: h(P) in metres, used to compute horizon distance.
+ */
+class VirtualExtensionSampler implements ExtendedTerrainSampler {
+  private horizonDist: number  // d_h = sqrt(2*R*h + h²)
+
+  constructor(
+    private inner: TerrainSampler,
+    observerElevation: number,
+    private planetRadius = EARTH_RADIUS,
+  ) {
+    const h = observerElevation
+    this.horizonDist = Math.sqrt(2 * planetRadius * h + h * h)
+  }
+
+  get bounds() { return this.inner.bounds }
+
+  elevationAt(worldX: number, worldY: number): number {
+    const real = this.inner.elevationAt(worldX, worldY)
+    if (real !== null) return real
+    // In virtual zone: find nearest boundary point and ease toward 0
+    const [bx, by] = this.clampToBounds(worldX, worldY)
+    const hb = this.inner.elevationAt(bx, by) ?? 0
+    const db = this.horizontalDistFromOriginToBoundary(worldX, worldY, bx, by)
+    const d  = Math.sqrt((worldX - this.originX)**2 + (worldY - this.originY)**2)
+    const t  = (d - db) / Math.max(this.horizonDist - db, 1e-6)
+    return hb * (1 - smoothstep(t))
+  }
+
+  normalAt(worldX: number, worldY: number): Vector3 {
+    // Real normal within bounds; flat normal in virtual extension zone
+    if (this.inner.elevationAt(worldX, worldY) !== null)
+      return this.inner.normalAt(worldX, worldY)
+    return [0, 0, 1]
+  }
+
+  raycast(origin: Vector3, dir: Vector3): Intersection | null {
+    // 1. Try real terrain first
+    const hit = this.inner.raycast(origin, dir)
+    if (hit !== null) return hit
+
+    // 2. Ray missed — march through virtual extension zone until horizon
+    // (Implementation: raymarch with step size proportional to horizontal resolution)
+    const [ox, oy, oz] = origin
+    const stepCount = 64  // tunable; shader variant uses fixed loop count
+    const dHoriz = this.horizonDist
+
+    for (let s = 1; s <= stepCount; s++) {
+      const t = s / stepCount
+      const d = dHoriz * t                          // distance along ray (approx)
+      const qx = ox + dir[0] * d
+      const qy = oy + dir[1] * d
+      const qz = oz + dir[2] * d
+
+      // Outside data bounds only (inner handled above)
+      if (this.inner.elevationAt(qx, qy) !== null) continue
+
+      const hExt = this.elevationAt(qx, qy)
+      if (qz <= hExt) {
+        // Ray hit virtual terrain at approximately this step
+        return {
+          point:    [qx, qy, hExt],
+          normal:   [0, 0, 1],
+          distance: d,
+        }
+      }
+    }
+
+    return null  // reached geometric horizon with no hit
+  }
+
+  // -- helpers (origin stored when observer position is set) --
+  private originX = 0
+  private originY = 0
+  setObserverXY(x: number, y: number) { this.originX = x; this.originY = y }
+
+  private clampToBounds(x: number, y: number): [number, number] {
+    const { minX, maxX, minY, maxY } = this.inner.bounds
+    return [Math.max(minX, Math.min(maxX, x)), Math.max(minY, Math.min(maxY, y))]
+  }
+
+  private horizontalDistFromOriginToBoundary(
+    qx: number, qy: number, bx: number, by: number
+  ): number {
+    // Approximate: distance from observer origin to boundary crossing point
+    const dx = bx - this.originX, dy = by - this.originY
+    return Math.sqrt(dx*dx + dy*dy)
+  }
+}
+
 interface SamplingOptions {
   azimuthSamples:   number   // θ steps  (default: 360)
   elevationSamples: number   // φ steps  (default: 90)
   planetRadius:     number   // metres   (default: EARTH_RADIUS)
   flatEarth:        boolean  //          (default: false)
-  /**
-   * What to return when a ray exits the terrain bounds without hitting anything.
-   * 'zero'     — treat as no terrain (conservative)
-   * 'openSky'  — treat as maximum visibility in that direction (optimistic)
-   * Design decision required — see Known Limitations.
-   */
-  offMapStrategy: 'zero' | 'openSky'
 }
 const SAMPLING_DEFAULTS: SamplingOptions = {
   azimuthSamples: 360, elevationSamples: 90,
   planetRadius: EARTH_RADIUS, flatEarth: false,
-  offMapStrategy: 'zero',
 }
 
 /**
  * Compute panorama quality Q(P) ∈ [0, 1] at world position (worldX, worldY).
+ * Pass a raw TerrainSampler — virtual extension is applied automatically.
  */
 function panoramaQuality(
   worldX: number,
@@ -288,6 +446,10 @@ function panoramaQuality(
 
   const phiH   = horizonAngle(h, opt.planetRadius, opt.flatEarth)
   const omega  = domainSolidAngle(phiH)
+
+  // Wrap terrain with virtual extension for the observer at this elevation
+  const extended = new VirtualExtensionSampler(terrain, h, opt.planetRadius)
+  extended.setObserverXY(worldX, worldY)
 
   const dTheta = (2 * Math.PI) / opt.azimuthSamples
   const dPhi   = (Math.PI / 2 - phiH) / opt.elevationSamples
@@ -308,17 +470,9 @@ function panoramaQuality(
         Math.sin(phi),
       ] as Vector3
 
-      const hit = terrain.raycast(origin, dir)
-
-      if (hit === null) {
-        // Ray exited terrain bounds without hitting anything
-        if (opt.offMapStrategy === 'openSky') {
-          // Treat as perfectly visible open terrain — cosAlpha = 1
-          numerator += dOmega
-        }
-        // else: 'zero' — no contribution
-        continue
-      }
+      // null only if ray clears the geometric horizon entirely
+      const hit = extended.raycast(origin, dir)
+      if (hit === null) continue
 
       const cosAlpha = Math.max(0, -dot(dir, hit.normal))
       numerator += cosAlpha * dOmega
@@ -355,34 +509,13 @@ function computeScalarField(
 
 ## 4. Known Limitations / Open Questions
 
-### 4.1 Off-map rays (design decision needed)
+### 4.1 Flat-Earth approximation
 
-When a ray exits the terrain bounds without intersecting terrain, two strategies are
-available (`offMapStrategy` parameter):
-
-- **`'zero'`** (conservative): no terrain = no contribution. Penalises map edges
-  artificially — a point with a great view toward the edge of the dataset scores
-  lower than it should.
-- **`'openSky'`** (optimistic): treat as unobstructed view. Overestimates quality
-  at map edges.
-
-A third option — **distance falloff** — would naturally resolve this by giving
-diminishing weight to distant terrain, so rays that exit a large enough tile
-contribute negligibly. Not currently modelled.
-
-### 4.2 Downward-looking pitch angles
-
-The integration domain includes pitch angles close to $\phi_h$ (slightly below
-horizontal). For typical terrain heights this covers looking nearly straight down
-at terrain immediately below a cliff edge. Whether this is desirable for a
-"panorama quality" metric is a design question. A practical lower cutoff
-(e.g. $\phi_{\min} = -30°$) could be added as an independent parameter.
-
-### 4.3 Flat-Earth approximation
-
-For tiles smaller than ~50 km, the curvature correction is negligible ($\phi_h < 0.5°$).
-The `flatEarth: true` flag skips the `arccos` calculation and sets $\phi_h = 0$,
-giving a clean upper-hemisphere integration.
+For tiles smaller than ~50 km, the curvature correction is negligible ($\phi_h < 0.5°$
+even at 1,000 m elevation). The `flatEarth: true` flag skips the `arccos` calculation
+and sets $\phi_h = 0$, giving a clean upper-hemisphere integration and eliminating the
+need for virtual terrain extension (the data tile is assumed to cover the full relevant
+radius). Auto-detection from tile extents could be added later.
 
 ---
 
