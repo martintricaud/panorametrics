@@ -7,6 +7,7 @@ struct Uniforms {
   height:           u32,
   heightScale:      f32,
   horizontalScale:  f32,
+  seaLevelValue:    f32,
   planetRadius:     f32,
   azimuthSamples:   u32,
   elevationSamples: u32,
@@ -143,7 +144,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   }
 
   let h_raw = textureLoad(heightmap, vec2i(i32(px), i32(py)), 0).r;
-  let h     = h_raw * u.heightScale;
+  let h     = (h_raw - u.seaLevelValue) * u.heightScale;
 
   // Geometric horizon angle φ_h
   var phi_h: f32;

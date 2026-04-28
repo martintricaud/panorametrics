@@ -29,6 +29,8 @@ export interface VirtualExtensionUniforms {
   heightScale: number;
   /** Metres per pixel (horizontal). */
   horizontalScale: number;
+  /** Raw heightmap value that corresponds to sea level (subtracted before scaling). */
+  seaLevelValue: number;
   /** Mean planetary radius in metres. */
   planetRadius: number;
   /** Number of azimuth (θ) samples for the hemispherical integral. */
