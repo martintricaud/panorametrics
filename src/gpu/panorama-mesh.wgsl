@@ -195,12 +195,16 @@ fn ray_scene_intersect(
 
   let maxCells = i32(grid.cellsX) + i32(grid.cellsY) + 4;
 
+  var tEntry = 0.0;   // horizontal distance at entry of current cell
+
   for (var step = 0; step < maxCells; step++) {
-    // Check if we've exceeded the horizon distance
-    let tCurrent = min(tMaxX, tMaxY);
-    if tCurrent > horizDist {
+    // Check if the cell entry has already exceeded the horizon distance
+    // (use entry t so we don't skip the last cell that straddles the horizon)
+    if tEntry * hLen > horizDist {
       break;
     }
+
+    let tExit = min(tMaxX, tMaxY);
 
     if cx >= 0 && cy >= 0 && u32(cx) < grid.cellsX && u32(cy) < grid.cellsY {
       let cellIdx  = u32(cy) * grid.cellsX + u32(cx);
@@ -213,7 +217,7 @@ fn ray_scene_intersect(
         let v1  = load_vertex(ti, 1u);
         let v2  = load_vertex(ti, 2u);
         let hit = moller_trumbore(origin, dir, v0, v1, v2);
-        if hit.hit && hit.t < horizDist {
+        if hit.hit && hit.t * hLen < horizDist {
           if bestT < 0.0 || hit.t < bestT {
             bestT      = hit.t;
             bestNormal = hit.normal;
@@ -223,6 +227,7 @@ fn ray_scene_intersect(
     }
 
     // Step to next cell
+    tEntry = tExit;   // update entry t for next iteration
     if tMaxX < tMaxY {
       tMaxX += tDeltaX;
       cx    += stepX;
