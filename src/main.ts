@@ -1,36 +1,43 @@
 import { generateHeightmap } from "./noise.ts";
+import { initWebGPU } from "./gpu/device.ts";
+import { uploadHeightmap } from "./terrain/bitmap.ts";
+import { runBitmapPipeline } from "./gpu/bitmap-pipeline.ts";
+import { readTextureToFloat32, blendToCanvas } from "./compositor.ts";
 
-const WIDTH = 512;
+const WIDTH  = 512;
 const HEIGHT = 512;
 
 window.addEventListener("load", () => {
+  void run();
+});
+
+async function run(): Promise<void> {
   const canvas = document.getElementById("terrain") as HTMLCanvasElement | null;
   if (!canvas) {
     console.error("Canvas element #terrain not found");
     return;
   }
 
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    console.error("Could not get 2D rendering context");
-    return;
-  }
+  // Status indicator
+  const status = document.createElement("p");
+  status.id    = "status";
+  status.style.cssText =
+    "font-family:sans-serif;font-size:0.9rem;color:#555;margin:0.5rem 0";
+  status.textContent = "Computing panorama quality…";
+  canvas.insertAdjacentElement("afterend", status);
 
-  // Generate the heightmap (values in [0, 1])
+  // ── Generate heightmap ───────────────────────────────────────────────────
   const heightmap = generateHeightmap(WIDTH, HEIGHT);
 
-  // Render as grayscale via ImageData
-  const imageData = ctx.createImageData(WIDTH, HEIGHT);
-  const pixels = imageData.data; // Uint8ClampedArray, RGBA
+  // ── WebGPU compute ───────────────────────────────────────────────────────
+  const { device }     = await initWebGPU();
+  const heightmapTex   = uploadHeightmap(device, heightmap, WIDTH, HEIGHT);
+  const qTex           = await runBitmapPipeline(device, heightmapTex, WIDTH, HEIGHT);
+  const q              = await readTextureToFloat32(device, qTex, WIDTH, HEIGHT);
 
-  for (let i = 0; i < WIDTH * HEIGHT; i++) {
-    const gray = Math.round(heightmap[i] * 255);
-    const base = i * 4;
-    pixels[base + 0] = gray; // R
-    pixels[base + 1] = gray; // G
-    pixels[base + 2] = gray; // B
-    pixels[base + 3] = 255;  // A (fully opaque)
-  }
+  // ── Composite to canvas ──────────────────────────────────────────────────
+  blendToCanvas(canvas, heightmap, q, WIDTH, HEIGHT, 0.6);
 
-  ctx.putImageData(imageData, 0, 0);
-});
+  status.textContent = "Done.";
+  status.style.color = "#2a7";
+}
