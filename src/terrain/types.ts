@@ -37,6 +37,8 @@ export interface BitmapTerrainDescriptor {
   readonly horizontalScale: number;
   /** Sea-level cutoff (normalised, 0–1). */
   readonly seaLevelValue: number;
+  /** GPU-ready heightmap texture (set after uploadHeightmap is called). */
+  readonly heightmapTexture: GPUTexture;
 }
 
 /**
@@ -58,6 +60,8 @@ export interface MeshTerrainDescriptor {
   readonly horizontalScale: number;
   /** Sea-level cutoff (normalised, 0–1). */
   readonly seaLevelValue: number;
+  /** GPU-ready mesh buffers (set after uploadMesh is called). */
+  readonly meshBuffers: import("./mesh.ts").MeshGPUBuffers;
 }
 
 /**
