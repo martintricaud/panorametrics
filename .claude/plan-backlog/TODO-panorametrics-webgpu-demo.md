@@ -34,9 +34,15 @@ $$Q(P) = \frac{1}{\Omega(P)} \iint_{\mathcal{D}(P)} I(P,\mathbf{d}) \cdot \cos\a
 
 ### Architecture
 
-**Stack:** TypeScript · Vite · WebGPU + WGSL · `simplex-noise` (npm)
+**Stack:** TypeScript · Vite · WebGPU + WGSL · `simplex-noise` (pnpm)
 
 **No framework** for this demo (plain HTML). Svelte wrapper is future work.
+
+**Package manager:** `pnpm` throughout. Never use `npm` or `yarn`.
+
+**Dependency policy:** before adding any new dependency, the implementer must
+**pause and ask the user for approval**, stating the package name, version, and
+purpose. Only proceed once approval is given.
 
 **Shader strategy:** both backends are **compute shaders** (not fragment/tessellation).
 They share the same output contract: a `rgba32float` storage texture of Q values.
@@ -55,7 +61,9 @@ calls the appropriate GPU pipeline, returning a unified `GPUTexture` of Q values
 ```
 panorametrics/
 ├── MODEL.md
-├── PLAN.md                        ← this file
+├── .claude/
+│   └── plan-backlog/
+│       └── TODO-panorametrics-webgpu-demo.md   ← this file
 ├── src/
 │   ├── terrain/
 │   │   ├── types.ts               # TerrainDescriptor union type, shared constants
@@ -105,14 +113,14 @@ the next implementer is spawned. The flow per checkpoint:
 Implementer (checkpoint N)
         ↓  done + committed
 Reviewer
-   ├── bugs found         → spawn Implementer (fix bugs in checkpoint N)
-   ├── plan invalidated   → escalate to Planner (revise PLAN.md)
-   └── all good           → spawn Implementer (checkpoint N+1)
+   ├── bugs found            → spawn Implementer (fix bugs in checkpoint N)
+   ├── plan invalidated      → escalate to Planner (revise this plan file)
+   └── all good              → spawn Implementer (checkpoint N+1)
 ```
 
 Reviewer checks (for every checkpoint):
-- `npx tsc --noEmit` passes with zero errors
-- `vite build` succeeds (or `vite dev` serves without crash for demo checkpoints)
+- `pnpm tsc --noEmit` passes with zero errors
+- `pnpm vite build` succeeds (or `pnpm vite dev` serves without crash for demo checkpoints)
 - Visual/behavioural criteria listed per checkpoint below
 
 ---
@@ -121,8 +129,9 @@ Reviewer checks (for every checkpoint):
 
 **Implementer task:**
 
-1. Init project: `npm create vite@latest . -- --template vanilla-ts`
-2. Add dependency: `simplex-noise` (ES module, excellent TS types)
+1. Init project: `pnpm create vite@latest . -- --template vanilla-ts`
+2. **Ask user for approval** before adding `simplex-noise` as a dependency,
+   then add via `pnpm add simplex-noise`
 3. Implement `src/noise.ts`:
    - `generateHeightmap(width: number, height: number, seed?: number): Float32Array`
    - Uses `createNoise2D` from `simplex-noise`
@@ -141,8 +150,8 @@ Reviewer checks (for every checkpoint):
 **Commit:** `feat: scaffold, simplex-noise heightmap, grayscale canvas display`
 
 **Reviewer criteria:**
-- `tsc --noEmit` clean
-- `vite dev` serves page, grayscale terrain visible in canvas
+- `pnpm tsc --noEmit` clean
+- `pnpm vite dev` serves page, grayscale terrain visible in canvas
 - Terrain looks natural (not uniform noise — octaves working)
 - No console errors
 
@@ -211,7 +220,7 @@ Reviewer checks (for every checkpoint):
 **Commit:** `feat: WebGPU bitmap compute pipeline, Q(P) heatmap overlay`
 
 **Reviewer criteria:**
-- `tsc --noEmit` clean, `vite build` succeeds
+- `pnpm tsc --noEmit` clean, `pnpm vite build` succeeds
 - Q heatmap visible over heightmap — high-elevation ridgelines should score
   higher than valley floors (visually verifiable)
 - No WebGPU validation errors in console
@@ -270,7 +279,7 @@ Reviewer checks (for every checkpoint):
 **Commit:** `feat: mesh compute pipeline, ray-triangle intersection, dispatcher`
 
 **Reviewer criteria:**
-- `tsc --noEmit` clean, `vite build` succeeds
+- `pnpm tsc --noEmit` clean, `pnpm vite build` succeeds
 - Mesh Q heatmap is **visually consistent** with bitmap Q heatmap on the same
   generated terrain (not pixel-identical, but same qualitative pattern)
 - No GPU validation errors
@@ -291,24 +300,27 @@ Reviewer checks (for every checkpoint):
 
 2. Colormap options: at least two choices (cool-warm / viridis approximation)
 
-3. `README.md` (brief): how to run (`npm install && npm run dev`), what it shows,
+3. `README.md` (brief): how to run (`pnpm install && pnpm dev`), what it shows,
    what the two modes are
 
-4. Ensure `vite build` produces a self-contained `dist/` that can be served statically
+4. Ensure `pnpm build` produces a self-contained `dist/` that can be served statically
 
 **Commit:** `feat: demo UI controls, colormap options, README`
 
 **Reviewer criteria:**
 - All controls functional, no console errors
-- `vite build` dist is self-contained
+- `pnpm build` dist is self-contained
 - README accurate
-- Both terrain modes work end-to-end from a cold `npm install && npm run dev`
+- Both terrain modes work end-to-end from a cold `pnpm install && pnpm dev`
 
 ---
 
 ## Notes for implementers
 
-- **Do not reimplement 2D noise** — use `simplex-noise` from npm
+- **Package manager: `pnpm` only.** Never use `npm` or `yarn`.
+- **Dependency approval required.** Before `pnpm add <anything>`, pause and ask
+  the user: package name, version, purpose. Only proceed once approved.
+- **Do not reimplement 2D noise** — use `simplex-noise` (pre-approved above)
 - **Do not use WebGL** — WebGPU only
 - **WGSL only** — no GLSL
 - The `flatEarth` uniform: when set, skip horizon angle calculation and integrate
