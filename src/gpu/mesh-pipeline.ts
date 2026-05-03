@@ -41,12 +41,20 @@ function packUniforms(u: VirtualExtensionUniforms): ArrayBuffer {
  * Returns a `rgba32float` storage texture containing Q values.
  */
 export async function runMeshPipeline(
-  device:      GPUDevice,
-  meshBuffers: MeshGPUBuffers,
-  w:           number,
-  h:           number,
+  device:           GPUDevice,
+  meshBuffers:      MeshGPUBuffers,
+  w:                number,
+  h:                number,
+  azimuthSamples:   number = DEFAULTS.azimuthSamples,
+  elevationSamples: number = DEFAULTS.elevationSamples,
 ): Promise<GPUTexture> {
-  const uniforms: VirtualExtensionUniforms = { ...DEFAULTS, width: w, height: h };
+  const uniforms: VirtualExtensionUniforms = {
+    ...DEFAULTS,
+    width: w,
+    height: h,
+    azimuthSamples,
+    elevationSamples,
+  };
 
   // ── Shader module ──────────────────────────────────────────────────────────
   const shaderModule = device.createShaderModule({ code: shaderSource });

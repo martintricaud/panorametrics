@@ -54,8 +54,16 @@ export async function runBitmapPipeline(
   heightmapTex: GPUTexture,
   w: number,
   h: number,
+  azimuthSamples: number = DEFAULTS.azimuthSamples,
+  elevationSamples: number = DEFAULTS.elevationSamples,
 ): Promise<GPUTexture> {
-  const uniforms: VirtualExtensionUniforms = { ...DEFAULTS, width: w, height: h };
+  const uniforms: VirtualExtensionUniforms = {
+    ...DEFAULTS,
+    width: w,
+    height: h,
+    azimuthSamples,
+    elevationSamples,
+  };
 
   // ── Shader module ──────────────────────────────────────────────────────────
   const shaderModule = device.createShaderModule({ code: shaderSource });

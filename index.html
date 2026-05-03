@@ -21,18 +21,63 @@
         display: block;
         border: 1px solid #444;
       }
+      .controls {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        margin-bottom: 0.5rem;
+        font-size: 0.9rem;
+      }
+      .controls select,
+      .controls input[type="range"],
+      .controls button {
+        background: #222;
+        color: #eee;
+        border: 1px solid #555;
+        padding: 0.2rem 0.5rem;
+        border-radius: 4px;
+        font-size: 0.9rem;
+        cursor: pointer;
+      }
+      .controls button:hover { background: #333; }
+      #status {
+        font-size: 0.9rem;
+        color: #555;
+        margin: 0.5rem 0;
+        min-height: 1.2em;
+      }
     </style>
   </head>
   <body>
     <h1>Panorametrics — Panorama Quality</h1>
-    <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.5rem;font-family:sans-serif;font-size:0.9rem;">
+    <div class="controls">
       <label for="mode">Backend:</label>
-      <select id="mode" style="background:#222;color:#eee;border:1px solid #555;padding:0.2rem 0.5rem;border-radius:4px;font-size:0.9rem;">
+      <select id="mode">
         <option value="bitmap">Bitmap</option>
         <option value="mesh">Mesh</option>
       </select>
+
+      <label for="samples">Samples:</label>
+      <select id="samples">
+        <option value="32x16">Low (32×16)</option>
+        <option value="64x32" selected>Medium (64×32)</option>
+        <option value="128x64">High (128×64)</option>
+      </select>
+
+      <label for="colormap">Colormap:</label>
+      <select id="colormap">
+        <option value="cool-warm">Cool-warm</option>
+        <option value="viridis">Viridis</option>
+      </select>
+
+      <label for="opacity">Opacity:</label>
+      <input type="range" id="opacity" min="0" max="100" value="60" style="width:80px;" />
+
+      <button id="regen">Regenerate terrain</button>
     </div>
     <canvas id="terrain" width="512" height="512"></canvas>
+    <p id="status">Computing…</p>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

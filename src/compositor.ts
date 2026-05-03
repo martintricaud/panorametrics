@@ -63,6 +63,38 @@ function coolWarm(t: number): [number, number, number] {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Viridis colormap — 5-stop piecewise linear approximation
+// ---------------------------------------------------------------------------
+
+export function viridis(t: number): [number, number, number] {
+  const tc = Math.max(0, Math.min(1, t));
+
+  // Stops: t=0.00 → (68,1,84), t=0.25 → (58,82,139),
+  //        t=0.50 → (32,145,140), t=0.75 → (94,201,97), t=1.00 → (253,231,37)
+  const stops: Array<[number, [number, number, number]]> = [
+    [0.00,  [68,   1,  84]],
+    [0.25,  [58,  82, 139]],
+    [0.50,  [32, 145, 140]],
+    [0.75,  [94, 201,  97]],
+    [1.00, [253, 231,  37]],
+  ];
+
+  for (let i = 0; i < stops.length - 1; i++) {
+    const [t0, c0] = stops[i];
+    const [t1, c1] = stops[i + 1];
+    if (tc <= t1) {
+      const s = (tc - t0) / (t1 - t0);
+      return [
+        Math.round(c0[0] + s * (c1[0] - c0[0])),
+        Math.round(c0[1] + s * (c1[1] - c0[1])),
+        Math.round(c0[2] + s * (c1[2] - c0[2])),
+      ];
+    }
+  }
+  return stops[stops.length - 1][1];
+}
+
 /**
  * Blend heightmap grayscale base layer with Q heatmap overlay onto a canvas.
  *
@@ -72,6 +104,7 @@ function coolWarm(t: number): [number, number, number] {
  * @param w          Width in pixels
  * @param h          Height in pixels
  * @param opacity    Heatmap overlay opacity (default 0.6)
+ * @param colormap   Which colormap to use (default 'cool-warm')
  */
 export function blendToCanvas(
   canvas: HTMLCanvasElement,
@@ -80,6 +113,7 @@ export function blendToCanvas(
   w: number,
   h: number,
   opacity: number = 0.6,
+  colormap: "cool-warm" | "viridis" = "cool-warm",
 ): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) {
@@ -107,7 +141,7 @@ export function blendToCanvas(
 
   for (let i = 0; i < w * h; i++) {
     const qVal  = q[i * 4];   // R channel holds Q (shader stores Q,Q,Q,1)
-    const [r, g, b] = coolWarm(qVal);
+    const [r, g, b] = colormap === "viridis" ? viridis(qVal) : coolWarm(qVal);
     const o4    = i * 4;
     overlayPx[o4]     = r;
     overlayPx[o4 + 1] = g;
