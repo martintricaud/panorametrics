@@ -1,3 +1,6 @@
+/** Koschmieder export constant, -ln(0.02) rounded as in MODEL.md §1.4. */
+export const KOSCHMIEDER = 3.912;
+
 /** Parameters of the panorama quality model (MODEL.md §3). All lengths are in metres. */
 export type PanoramaParams = {
   /** Metres per raw elevation unit. */

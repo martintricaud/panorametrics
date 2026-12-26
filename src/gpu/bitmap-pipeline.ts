@@ -1,9 +1,6 @@
 import shaderSource from "./panorama-bitmap.wgsl?raw";
-import type { PanoramaParams } from "../model/params.ts";
+import { KOSCHMIEDER, type PanoramaParams } from "../model/params.ts";
 import { GPUTextureUsage, GPUBufferUsage } from "./constants.ts";
-
-/** Koschmieder constant, -ln(0.02) rounded as in MODEL.md §1.4. */
-const KOSCHMIEDER = 3.912;
 
 /** Size of the uniform buffer: 11 fields of 4 bytes, rounded up to a multiple of 16. */
 const UNIFORM_BYTES = 48;

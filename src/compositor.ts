@@ -42,7 +42,7 @@ export async function readTextureToFloat32(
     result.set(src.subarray(srcOffset, srcOffset + w * 4), dstOffset);
   }
 
-  readbackBuffer.unmap();
+  readbackBuffer.destroy();
   return result;
 }
 
@@ -95,8 +95,38 @@ export function viridis(t: number): [number, number, number] {
   return stops[stops.length - 1][1];
 }
 
+export type Colormap = "cool-warm" | "viridis";
+
+/** Smallest and largest Q of a field, in square metres. */
+export type QRange = { min: number; max: number };
+
+function colorAt(colormap: Colormap, t: number): [number, number, number] {
+  return colormap === "viridis" ? viridis(t) : coolWarm(t);
+}
+
+/**
+ * CSS gradient of a colormap, from its minimum (left) to its maximum (right).
+ * Both colormaps are linear between these five stops, so the gradient is exact.
+ */
+export function colormapGradient(colormap: Colormap): string {
+  const stops = [0, 0.25, 0.5, 0.75, 1].map((t) => `rgb(${colorAt(colormap, t).join(" ")})`);
+  return `linear-gradient(to right, ${stops.join(", ")})`;
+}
+
+/** Range of the red channel, which holds Q. */
+function rangeOfQ(q: Float32Array): QRange {
+  let min = Infinity;
+  let max = -Infinity;
+  for (let i = 0; i < q.length; i += 4) {
+    if (q[i] < min) min = q[i];
+    if (q[i] > max) max = q[i];
+  }
+  return { min, max };
+}
+
 /**
  * Blend heightmap grayscale base layer with Q heatmap overlay onto a canvas.
+ * Colours are linear in Q, from the minimum to the maximum of the field.
  *
  * @param canvas     Target HTMLCanvasElement (must be w×h)
  * @param heightmap  Float32Array of [0,1] heightmap values, length w*h
@@ -105,6 +135,7 @@ export function viridis(t: number): [number, number, number] {
  * @param h          Height in pixels
  * @param opacity    Heatmap overlay opacity (default 0.6)
  * @param colormap   Which colormap to use (default 'cool-warm')
+ * @returns          The range of Q that the colours cover
  */
 export function blendToCanvas(
   canvas: HTMLCanvasElement,
@@ -113,8 +144,8 @@ export function blendToCanvas(
   w: number,
   h: number,
   opacity: number = 0.6,
-  colormap: "cool-warm" | "viridis" = "cool-warm",
-): void {
+  colormap: Colormap = "cool-warm",
+): QRange {
   const ctx = canvas.getContext("2d");
   if (!ctx) {
     throw new Error("Could not get 2D context from canvas");
@@ -138,10 +169,13 @@ export function blendToCanvas(
   // ── Overlay: Q heatmap with opacity ─────────────────────────────────────
   const overlayData = ctx.createImageData(w, h);
   const overlayPx   = overlayData.data;
+  const range       = rangeOfQ(q);
+  const span        = range.max - range.min;
 
   for (let i = 0; i < w * h; i++) {
     const qVal  = q[i * 4];   // R channel holds Q (shader stores Q,Q,Q,1)
-    const [r, g, b] = colormap === "viridis" ? viridis(qVal) : coolWarm(qVal);
+    const t     = span > 0 ? (qVal - range.min) / span : 0; // a uniform field has no span
+    const [r, g, b] = colorAt(colormap, t);
     const o4    = i * 4;
     overlayPx[o4]     = r;
     overlayPx[o4 + 1] = g;
@@ -158,4 +192,6 @@ export function blendToCanvas(
   tmpCtx.putImageData(overlayData, 0, 0);
 
   ctx.drawImage(tmp, 0, 0);
+
+  return range;
 }

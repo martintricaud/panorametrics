@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Panorametrics — Heightmap Demo</title>
+    <title>Panorametrics: visible terrain area</title>
+    <link rel="icon" href="data:," />
     <style>
       body {
         margin: 0;
@@ -25,6 +26,7 @@
         display: flex;
         align-items: center;
         flex-wrap: wrap;
+        justify-content: center;
         gap: 0.75rem;
         margin-bottom: 0.5rem;
         font-size: 0.9rem;
@@ -41,6 +43,21 @@
         cursor: pointer;
       }
       .controls button:hover { background: #333; }
+      #visual-range-value { min-width: 6em; }
+      .scale {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        width: 512px;
+        margin-bottom: 0.5rem;
+        font-size: 0.9rem;
+      }
+      #color-bar {
+        flex: 1;
+        height: 12px;
+        border: 1px solid #444;
+      }
+      #q-range { font-size: 0.9rem; margin: 0.5rem 0; min-height: 1.2em; }
       #status {
         font-size: 0.9rem;
         color: #555;
@@ -50,7 +67,19 @@
     </style>
   </head>
   <body>
-    <h1>Panorametrics — Panorama Quality</h1>
+    <h1>Panorametrics: visible terrain area</h1>
+    <div class="controls">
+      <label for="azimuths">Azimuths:</label>
+      <select id="azimuths">
+        <option value="90">90</option>
+        <option value="180">180</option>
+        <option value="360">360</option>
+      </select>
+
+      <label for="visual-range">Visual range:</label>
+      <input type="range" id="visual-range" min="0" max="51" value="28" style="width:160px;" />
+      <output id="visual-range-value" for="visual-range">50 km</output>
+    </div>
     <div class="controls">
       <label for="colormap">Colormap:</label>
       <select id="colormap">
@@ -62,6 +91,12 @@
       <input type="range" id="opacity" min="0" max="100" value="60" style="width:80px;" />
 
       <button id="regen">Regenerate terrain</button>
+    </div>
+    <p id="q-range"></p>
+    <div class="scale">
+      <span>Minimum</span>
+      <div id="color-bar"></div>
+      <span>Maximum</span>
     </div>
     <canvas id="terrain" width="512" height="512"></canvas>
     <p id="status">Computing…</p>

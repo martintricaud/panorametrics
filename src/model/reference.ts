@@ -1,7 +1,4 @@
-import type { PanoramaParams } from "./params.ts";
-
-/** Koschmieder constant, -ln(0.02) rounded as in MODEL.md §1.4. */
-const KOSCHMIEDER = 3.912;
+import { KOSCHMIEDER, type PanoramaParams } from "./params.ts";
 
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(Math.max(value, min), max);
