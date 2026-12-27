@@ -1,12 +1,27 @@
 import { createNoise2D } from "simplex-noise";
 
 /**
+ * Returns a random generator with values in [0, 1), determined by the seed (mulberry32).
+ * simplex-noise calls it repeatedly to shuffle its permutation table.
+ */
+function seededRandom(seed: number): () => number {
+  let state = Math.floor(seed) >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
  * Generates a heightmap using fractal Brownian motion (fBm) with simplex noise.
  * Output values are normalised to [0, 1].
  *
  * @param width  Width in pixels
  * @param height Height in pixels
- * @param seed   Optional seed value (used as a numeric perturbation to vary noise origin)
+ * @param seed   Seed of the random generator. Two different seeds give two different terrains.
  * @returns Float32Array of length width * height, row-major, values in [0, 1]
  */
 export function generateHeightmap(
@@ -14,7 +29,7 @@ export function generateHeightmap(
   height: number,
   seed: number = 0,
 ): Float32Array {
-  const noise2D = createNoise2D(() => seed / 1e9);
+  const noise2D = createNoise2D(seededRandom(seed));
 
   const OCTAVES = 5;
   const PERSISTENCE = 0.5; // amplitude halves each octave
@@ -34,8 +49,8 @@ export function generateHeightmap(
       let maxAmplitude = 0.0;
 
       for (let oct = 0; oct < OCTAVES; oct++) {
-        const nx = ((x / width) * BASE_SCALE * frequency) + seed * 0.001 * frequency;
-        const ny = ((y / height) * BASE_SCALE * frequency) + seed * 0.001 * frequency;
+        const nx = (x / width) * BASE_SCALE * frequency;
+        const ny = (y / height) * BASE_SCALE * frequency;
         value += noise2D(nx, ny) * amplitude;
         maxAmplitude += amplitude;
         amplitude *= PERSISTENCE;
