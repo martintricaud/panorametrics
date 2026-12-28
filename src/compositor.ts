@@ -1,4 +1,5 @@
 import { GPUBufferUsage, GPUMapMode } from "./gpu/constants.ts";
+import type { Terrain } from "./terrain/terrain.ts";
 
 /**
  * GPU readback: copy a rgba32float texture to a Float32Array on the CPU.
@@ -124,25 +125,33 @@ function rangeOfQ(q: Float32Array): QRange {
   return { min, max };
 }
 
+/** Elevations of the terrain's window in metres, row-major. */
+function windowElevations(terrain: Terrain): Float32Array {
+  const { x, y, width, height } = terrain.window;
+  const out = new Float32Array(width * height);
+  for (let row = 0; row < height; row++) {
+    const start = (y + row) * terrain.width + x;
+    out.set(terrain.data.subarray(start, start + width), row * width);
+  }
+  return out;
+}
+
 /**
- * Blend heightmap grayscale base layer with Q heatmap overlay onto a canvas.
+ * Blend the grayscale elevations of the terrain's window with the Q heatmap onto a canvas.
+ * Grays are linear in elevation, from the minimum to the maximum of the window.
  * Colours are linear in Q, from the minimum to the maximum of the field.
  *
- * @param canvas     Target HTMLCanvasElement (must be w×h)
- * @param heightmap  Float32Array of [0,1] heightmap values, length w*h
- * @param q          Float32Array of rgba32float pixels from the compute shader, length w*h*4
- * @param w          Width in pixels
- * @param h          Height in pixels
+ * @param canvas     Target HTMLCanvasElement (must have the size of the window)
+ * @param terrain    Terrain whose window is displayed
+ * @param q          rgba32float pixels from the compute shader, 4 values per window sample
  * @param opacity    Heatmap overlay opacity (default 0.6)
  * @param colormap   Which colormap to use (default 'cool-warm')
  * @returns          The range of Q that the colours cover
  */
 export function blendToCanvas(
   canvas: HTMLCanvasElement,
-  heightmap: Float32Array,
+  terrain: Terrain,
   q: Float32Array,
-  w: number,
-  h: number,
   opacity: number = 0.6,
   colormap: Colormap = "cool-warm",
 ): QRange {
@@ -151,12 +160,24 @@ export function blendToCanvas(
     throw new Error("Could not get 2D context from canvas");
   }
 
-  // ── Base layer: grayscale heightmap ──────────────────────────────────────
+  const { width: w, height: h } = terrain.window;
+
+  // ── Base layer: grayscale elevations ─────────────────────────────────────
   const baseData = ctx.createImageData(w, h);
   const basePx   = baseData.data;
 
+  const elevations = windowElevations(terrain);
+  let lowest  = Infinity;
+  let highest = -Infinity;
+  for (const elevation of elevations) {
+    if (elevation < lowest) lowest = elevation;
+    if (elevation > highest) highest = elevation;
+  }
+  const relief = highest - lowest;
+
   for (let i = 0; i < w * h; i++) {
-    const gray  = Math.round(heightmap[i] * 255);
+    // A window with a single elevation has no relief and is drawn black.
+    const gray  = relief > 0 ? Math.round(((elevations[i] - lowest) / relief) * 255) : 0;
     const base4 = i * 4;
     basePx[base4]     = gray;
     basePx[base4 + 1] = gray;

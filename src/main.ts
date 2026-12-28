@@ -1,6 +1,7 @@
 import { generateHeightmap } from "./noise.ts";
 import { initWebGPU } from "./gpu/device.ts";
 import { uploadHeightmap } from "./terrain/bitmap.ts";
+import type { Terrain } from "./terrain/terrain.ts";
 import { runBitmapPipeline } from "./gpu/bitmap-pipeline.ts";
 import { DEFAULT_PARAMS, type PanoramaParams } from "./model/params.ts";
 import { panoramaQuality } from "./model/reference.ts";
@@ -11,14 +12,20 @@ import {
   type Colormap,
 } from "./compositor.ts";
 
-const WIDTH  = 512;
-const HEIGHT = 512;
+/** Samples on each axis of the generated heightmap. */
+const GENERATED_SIZE = 512;
+
+/** Elevation of the highest generated sample, in metres. The lowest is at 0 m. */
+const GENERATED_RELIEF = 200;
+
+/** Metres between neighbouring samples of the generated heightmap. */
+const GENERATED_SCALE = 100;
 
 /** Ends of the visual-range slider, in kilometres. */
 const MIN_VISUAL_RANGE_KM = 5;
 const MAX_VISUAL_RANGE_KM = 300;
 
-/** Position of the check pixels on each axis, as fractions of the tile. */
+/** Position of the check pixels on each axis, as fractions of the window. */
 const CHECK_FRACTIONS = [0.2, 0.4, 0.6, 0.8];
 
 /** Smallest denominator of the relative difference, in square metres. */
@@ -52,19 +59,34 @@ function formatKm2(squareMetres: number): string {
   return String(Number((squareMetres / 1e6).toPrecision(3)));
 }
 
+/** Generate a random terrain. Its window is the whole heightmap. */
+function generateTerrain(): Terrain {
+  const size = GENERATED_SIZE;
+  const noise = generateHeightmap(size, size, Math.random() * 1e6);
+  return {
+    data: noise.map((value) => value * GENERATED_RELIEF),
+    width: size,
+    height: size,
+    horizontalScale: GENERATED_SCALE,
+    window: { x: 0, y: 0, width: size, height: size },
+  };
+}
+
 /** Largest relative difference between the GPU field and the reference on the check pixels. */
 function largestDifference(
   q: Float32Array,
-  heightmap: Float32Array,
+  terrain: Terrain,
   params: PanoramaParams,
 ): number {
+  const { x, y, width, height } = terrain.window;
   let largest = 0;
   for (const fy of CHECK_FRACTIONS) {
     for (const fx of CHECK_FRACTIONS) {
-      const px  = Math.round(fx * WIDTH);
-      const py  = Math.round(fy * HEIGHT);
-      const ref = panoramaQuality(heightmap, WIDTH, HEIGHT, px, py, params);
-      const gpu = q[(py * WIDTH + px) * 4];
+      // Position in the window. The reference takes a position in the heightmap.
+      const px  = Math.round(fx * width);
+      const py  = Math.round(fy * height);
+      const ref = panoramaQuality(terrain, x + px, y + py, params);
+      const gpu = q[(py * width + px) * 4];
       const difference = Math.abs(gpu - ref) / Math.max(Math.abs(ref), CHECK_FLOOR);
       largest = Math.max(largest, difference);
     }
@@ -94,10 +116,10 @@ async function run(): Promise<void> {
   const { device } = await initWebGPU();
 
   // ── Mutable state ─────────────────────────────────────────────────────────
-  let heightmap: Float32Array = generateHeightmap(WIDTH, HEIGHT, Math.random() * 1e6);
-  let heightmapTex: GPUTexture = uploadHeightmap(device, heightmap, WIDTH, HEIGHT);
+  let terrain: Terrain = generateTerrain();
+  let heightmapTex: GPUTexture = uploadHeightmap(device, terrain);
   // Last computed field with its terrain, so that opacity changes need no recompute
-  let last: { q: Float32Array; heightmap: Float32Array } | null = null;
+  let last: { q: Float32Array; terrain: Terrain } | null = null;
   let computing = false;
   let recomputeRequested = false;
 
@@ -119,6 +141,7 @@ async function run(): Promise<void> {
       ...DEFAULT_PARAMS,
       azimuthSamples: Number(azimuthSelect.value),
       visualRange: currentVisualRangeKm() * 1000,
+      radialStep: terrain.horizontalScale,
     };
   }
 
@@ -131,20 +154,21 @@ async function run(): Promise<void> {
 
   // ── Full recompute (new Q texture) ─────────────────────────────────────────
   async function computeOnce(): Promise<void> {
-    const params  = currentParams();
-    const terrain = heightmap;
+    const params   = currentParams();
+    const computed = terrain; // `terrain` can be replaced during the pass
+    const { width, height } = computed.window;
     setStatus(`Computing… (${params.azimuthSamples} azimuths)`);
     const t0 = performance.now();
 
-    const qTex = await runBitmapPipeline(device, heightmapTex, WIDTH, HEIGHT, params);
-    const q    = await readTextureToFloat32(device, qTex, WIDTH, HEIGHT);
+    const qTex = await runBitmapPipeline(device, heightmapTex, computed, params);
+    const q    = await readTextureToFloat32(device, qTex, width, height);
     qTex.destroy();
-    last = { q, heightmap: terrain };
+    last = { q, terrain: computed };
     blend();
     const elapsed = Math.round(performance.now() - t0);
 
     if (recomputeRequested) return; // the next pass replaces this result
-    const percent = (largestDifference(q, terrain, params) * 100).toPrecision(2);
+    const percent = (largestDifference(q, computed, params) * 100).toPrecision(2);
     const pixels  = CHECK_FRACTIONS.length ** 2;
     setStatus(
       `Done in ${elapsed} ms. GPU vs reference: max difference ${percent}% on ${pixels} pixels`,
@@ -174,8 +198,12 @@ async function run(): Promise<void> {
   function blend(): void {
     if (!last) return;
     const colormap = currentColormap();
+    const { width, height } = last.terrain.window;
+    // Assigning a canvas size clears the canvas, even when the size is the same.
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
     const { min, max } = blendToCanvas(
-      canvas, last.heightmap, last.q, WIDTH, HEIGHT, currentOpacity(), colormap,
+      canvas, last.terrain, last.q, currentOpacity(), colormap,
     );
     qRangeEl.textContent = `Q: ${formatKm2(min)} to ${formatKm2(max)} km²`;
     colorBar.style.background = colormapGradient(colormap);
@@ -192,8 +220,8 @@ async function run(): Promise<void> {
   });
   regenBtn.addEventListener("click", () => {
     heightmapTex.destroy();
-    heightmap    = generateHeightmap(WIDTH, HEIGHT, Math.random() * 1e6);
-    heightmapTex = uploadHeightmap(device, heightmap, WIDTH, HEIGHT);
+    terrain      = generateTerrain();
+    heightmapTex = uploadHeightmap(device, terrain);
     void recompute();
   });
 

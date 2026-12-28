@@ -5,10 +5,12 @@ import { panoramaQuality } from "./reference.ts";
 const SIZE = 201;
 const CENTRE = 100;
 
-/** Raw elevations are in metres. Curvature and damping are disabled. */
+/** Metres between neighbouring samples. */
+const HORIZONTAL_SCALE = 100;
+
+/** Curvature and damping are disabled. */
 const PARAMS: PanoramaParams = {
   ...DEFAULT_PARAMS,
-  heightScale: 1,
   flatEarth: true,
   visualRange: Infinity,
   azimuthSamples: 360,
@@ -16,7 +18,7 @@ const PARAMS: PanoramaParams = {
 
 const plain = new Float32Array(SIZE * SIZE);
 
-/** Builds a terrain whose elevation depends only on the column. */
+/** Builds a heightmap in metres whose elevation depends only on the column. */
 const terrainFromColumns = (elevation: (i: number) => number): Float32Array =>
   Float32Array.from({ length: SIZE * SIZE }, (_, k) => elevation(k % SIZE));
 
@@ -24,17 +26,22 @@ const qualityAtCentre = (
   heightmap: Float32Array,
   overrides: Partial<PanoramaParams> = {},
 ): number =>
-  panoramaQuality(heightmap, SIZE, SIZE, CENTRE, CENTRE, { ...PARAMS, ...overrides });
+  panoramaQuality(
+    { data: heightmap, width: SIZE, height: SIZE, horizontalScale: HORIZONTAL_SCALE },
+    CENTRE,
+    CENTRE,
+    { ...PARAMS, ...overrides },
+  );
 
 describe("panoramaQuality", () => {
   it("equals the Cartesian cell sum on a flat plain", () => {
-    const { eyeHeight, horizontalScale } = PARAMS;
+    const { eyeHeight } = PARAMS;
     let expected = 0;
     for (let j = 0; j < SIZE - 1; j++) {
       for (let i = 0; i < SIZE - 1; i++) {
-        const dx = (i + 0.5 - CENTRE) * horizontalScale;
-        const dy = (j + 0.5 - CENTRE) * horizontalScale;
-        expected += (eyeHeight / Math.hypot(dx, dy, eyeHeight)) * horizontalScale ** 2;
+        const dx = (i + 0.5 - CENTRE) * HORIZONTAL_SCALE;
+        const dy = (j + 0.5 - CENTRE) * HORIZONTAL_SCALE;
+        expected += (eyeHeight / Math.hypot(dx, dy, eyeHeight)) * HORIZONTAL_SCALE ** 2;
       }
     }
 

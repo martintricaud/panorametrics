@@ -1,16 +1,13 @@
 import { GPUTextureUsage } from "../gpu/constants.ts";
+import type { Terrain } from "./terrain.ts";
 
 /**
- * Upload a Float32Array heightmap to a GPUTexture (r32float).
+ * Upload the whole heightmap of a terrain to an r32float texture. Values are in metres.
  */
-export function uploadHeightmap(
-  device: GPUDevice,
-  data: Float32Array,
-  w: number,
-  h: number,
-): GPUTexture {
+export function uploadHeightmap(device: GPUDevice, terrain: Terrain): GPUTexture {
+  const { data, width, height } = terrain;
   const texture = device.createTexture({
-    size: { width: w, height: h },
+    size: { width, height },
     format: "r32float",
     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
   });
@@ -18,8 +15,8 @@ export function uploadHeightmap(
   device.queue.writeTexture(
     { texture },
     data,
-    { bytesPerRow: w * 4 }, // 4 bytes per f32
-    { width: w, height: h },
+    { bytesPerRow: width * 4 }, // 4 bytes per f32
+    { width, height },
   );
 
   return texture;

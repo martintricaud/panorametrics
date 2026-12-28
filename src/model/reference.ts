@@ -1,3 +1,4 @@
+import type { Terrain } from "../terrain/terrain.ts";
 import { KOSCHMIEDER, type PanoramaParams } from "./params.ts";
 
 const clamp = (value: number, min: number, max: number): number =>
@@ -6,29 +7,25 @@ const clamp = (value: number, min: number, max: number): number =>
 /**
  * Computes the panorama quality Q of one pixel, in square metres (MODEL.md §4).
  *
- * @param heightmap Raw elevations, row-major. Sample (i, j) is at world position
- *                  (i * horizontalScale, j * horizontalScale).
- * @param width     Samples per row, at least 2
- * @param height    Number of rows, at least 2
- * @param px        Observer column
- * @param py        Observer row
+ * @param terrain Heightmap with at least 2 samples on each axis. Sample (i, j) is at
+ *                world position (i * horizontalScale, j * horizontalScale).
+ * @param px      Observer column in the heightmap
+ * @param py      Observer row in the heightmap
  */
 export function panoramaQuality(
-  heightmap: Float32Array,
-  width: number,
-  height: number,
+  terrain: Pick<Terrain, "data" | "width" | "height" | "horizontalScale">,
   px: number,
   py: number,
   params: PanoramaParams,
 ): number {
-  const { horizontalScale, radialStep, azimuthSamples } = params;
+  const { data, width, height, horizontalScale } = terrain;
+  const { radialStep, azimuthSamples } = params;
   const maxX = (width - 1) * horizontalScale;
   const maxY = (height - 1) * horizontalScale;
 
-  const sampleAt = (i: number, j: number): number =>
-    (heightmap[j * width + i] - params.seaLevelValue) * params.heightScale;
+  const sampleAt = (i: number, j: number): number => data[j * width + i];
 
-  /** Bilinear elevation in metres. Positions outside the tile are clamped to its edge. */
+  /** Bilinear elevation in metres. Positions outside the heightmap are clamped to its edge. */
   const elevationAt = (x: number, y: number): number => {
     const u = clamp(x / horizontalScale, 0, width - 1);
     const v = clamp(y / horizontalScale, 0, height - 1);

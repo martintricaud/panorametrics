@@ -1,12 +1,14 @@
-// Panorama quality Q of each heightmap pixel, in square metres (MODEL.md §4).
-// Computes the same sum as src/model/reference.ts, in f32.
+// Panorama quality Q of each sample of a window of the heightmap, in square metres
+// (MODEL.md §4). The output texture has the size of the window.
+// Each sweep runs over the whole heightmap.
+// This shader computes the same sum as src/model/reference.ts, in f32.
 
 struct Uniforms {
-  width:           u32,
-  height:          u32,
-  heightScale:     f32,
-  horizontalScale: f32,
-  seaLevelValue:   f32,
+  width:           u32,   // samples per row of the whole heightmap
+  height:          u32,   // rows of the whole heightmap
+  originX:         u32,   // heightmap column of output pixel (0, 0)
+  originY:         u32,   // heightmap row of output pixel (0, 0)
+  horizontalScale: f32,   // metres between neighbouring samples
   planetRadius:    f32,
   eyeHeight:       f32,
   beta:            f32,   // extinction coefficient in 1/m, 0 disables damping
@@ -26,15 +28,15 @@ const LOWEST_SLOPE = -3.4e38;
 
 // Elevation of one heightmap sample in metres.
 fn sample_at(i: i32, j: i32) -> f32 {
-  return (textureLoad(heightmap, vec2i(i, j), 0).r - u.seaLevelValue) * u.heightScale;
+  return textureLoad(heightmap, vec2i(i, j), 0).r;
 }
 
 // World position of the last heightmap sample on each axis, in metres.
-fn tile_max() -> vec2f {
+fn heightmap_max() -> vec2f {
   return vec2f(f32(u.width - 1u), f32(u.height - 1u)) * u.horizontalScale;
 }
 
-// Bilinear elevation in metres. Positions outside the tile are clamped to its edge.
+// Bilinear elevation in metres. Positions outside the heightmap are clamped to its edge.
 fn elevation_at(p: vec2f) -> f32 {
   let last = vec2f(f32(u.width - 1u), f32(u.height - 1u));
   let uv = clamp(p / u.horizontalScale, vec2f(0.0), last);
@@ -50,7 +52,7 @@ fn elevation_at(p: vec2f) -> f32 {
 // Central differences. The span is shorter where a neighbour is clamped to the edge.
 fn gradient_at(p: vec2f) -> vec2f {
   let lo = max(p - vec2f(u.horizontalScale), vec2f(0.0));
-  let hi = min(p + vec2f(u.horizontalScale), tile_max());
+  let hi = min(p + vec2f(u.horizontalScale), heightmap_max());
   return vec2f(
     elevation_at(vec2f(hi.x, p.y)) - elevation_at(vec2f(lo.x, p.y)),
     elevation_at(vec2f(p.x, hi.y)) - elevation_at(vec2f(p.x, lo.y)),
@@ -59,16 +61,16 @@ fn gradient_at(p: vec2f) -> vec2f {
 
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) gid: vec3u) {
-  if gid.x >= u.width || gid.y >= u.height {
+  if any(gid.xy >= textureDimensions(output)) {
     return;
   }
 
-  let observer = vec2f(gid.xy) * u.horizontalScale;
-  let tileMax = tile_max();
+  let observer = vec2f(gid.xy + vec2u(u.originX, u.originY)) * u.horizontalScale;
+  let worldMax = heightmap_max();
   let eyeZ = elevation_at(observer) + u.eyeHeight;
   let dTheta = 2.0 * PI / f32(u.azimuthSamples);
-  // No line of sight inside the tile is longer than its diagonal.
-  let maxSteps = u32(ceil(length(tileMax) / u.radialStep)) + 1u;
+  // No line of sight inside the heightmap is longer than its diagonal.
+  let maxSteps = u32(ceil(length(worldMax) / u.radialStep)) + 1u;
   var quality = 0.0;
 
   for (var a = 0u; a < u.azimuthSamples; a++) {
@@ -83,7 +85,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     for (var s = 0u; s < maxSteps; s++) {
       let rho = (f32(s) + 0.5) * u.radialStep;
       let p = observer + dir * rho;
-      if any(p < vec2f(0.0)) || any(p > tileMax) {
+      if any(p < vec2f(0.0)) || any(p > worldMax) {
         break;
       }
 
