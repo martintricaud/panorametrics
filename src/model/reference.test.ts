@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PARAMS, type PanoramaParams } from "./params.ts";
-import { panoramaQuality } from "./reference.ts";
+import { equivalentDistance, panoramaQuality } from "./reference.ts";
 
 const SIZE = 201;
 const CENTRE = 100;
@@ -90,5 +90,16 @@ describe("panoramaQuality", () => {
       qualityAtCentre(plain, { eyeHeight: 1.7 });
     expect(ratio).toBeGreaterThan(1.9);
     expect(ratio).toBeLessThan(2.1);
+  });
+});
+
+describe("equivalentDistance", () => {
+  it("returns the radius of the sphere that gives the same Q without atmosphere", () => {
+    // A sphere of radius 2 km seen from its centre has Q = 4 * pi * r^2.
+    expect(equivalentDistance(4 * Math.PI * 2000 ** 2)).toBeCloseTo(2000, 6);
+  });
+
+  it("returns 0 when no terrain is visible", () => {
+    expect(equivalentDistance(0)).toBe(0);
   });
 });

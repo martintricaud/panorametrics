@@ -98,12 +98,12 @@ export function viridis(t: number): [number, number, number] {
 
 export type Colormap = "cool-warm" | "viridis";
 
-/** Smallest and largest Q of a field, in square metres. */
-export type QRange = { min: number; max: number };
+/** Smallest and largest value of a field. */
+export type ValueRange = { min: number; max: number };
 
 export type ColorScale = "logarithmic" | "linear";
 
-/** Values of Q that take the minimum colour (`low` and below) and the maximum colour (`high` and above). */
+/** Values that take the minimum colour (`low` and below) and the maximum colour (`high` and above). */
 export type ColorBounds = { low: number; high: number };
 
 /** The logarithmic scale covers at most this ratio between its two bounds. */
@@ -122,7 +122,7 @@ export function colorBounds(values: Float32Array, scale: ColorScale): ColorBound
   return { low: scale === "logarithmic" ? Math.max(low, high / LOG_SCALE_MAX_RATIO) : low, high };
 }
 
-/** Position of a value of Q on the colormap, from 0 (minimum colour) to 1 (maximum colour). */
+/** Position of a value on the colormap, from 0 (minimum colour) to 1 (maximum colour). */
 export function colorPosition(q: number, bounds: ColorBounds, scale: ColorScale): number {
   const { low, high } = bounds;
   if (!(high > low)) return 0; // the bounds have no span
@@ -145,13 +145,12 @@ export function colormapGradient(colormap: Colormap): string {
   return `linear-gradient(to right, ${stops.join(", ")})`;
 }
 
-/** Range of the red channel, which holds Q. */
-function rangeOfQ(q: Float32Array): QRange {
+function rangeOf(values: Float32Array): ValueRange {
   let min = Infinity;
   let max = -Infinity;
-  for (let i = 0; i < q.length; i += 4) {
-    if (q[i] < min) min = q[i];
-    if (q[i] > max) max = q[i];
+  for (const value of values) {
+    if (value < min) min = value;
+    if (value > max) max = value;
   }
   return { min, max };
 }
@@ -168,26 +167,26 @@ function windowElevations(terrain: Terrain): Float32Array {
 }
 
 /**
- * Blend the grayscale elevations of the terrain's window with the Q heatmap onto a canvas.
+ * Blend the grayscale elevations of the terrain's window with a heatmap onto a canvas.
  * Grays are linear in elevation, from the minimum to the maximum of the window.
  * Colours follow the given scale between the bounds that `colorBounds` returns.
  *
  * @param canvas     Target HTMLCanvasElement (must have the size of the window)
  * @param terrain    Terrain whose window is displayed
- * @param q          rgba32float pixels from the compute shader, 4 values per window sample
+ * @param values     Field to draw as a heatmap, one value per window sample, row-major
  * @param opacity    Heatmap overlay opacity (default 0.6)
  * @param colormap   Which colormap to use (default 'cool-warm')
- * @param scale      How Q maps to a position on the colormap (default 'logarithmic')
- * @returns          The smallest and largest Q of the field, and the bounds of the colour scale
+ * @param scale      How Q maps to a position on the colormap (default 'linear')
+ * @returns          The smallest and largest value of the field, and the bounds of the colour scale
  */
 export function blendToCanvas(
   canvas: HTMLCanvasElement,
   terrain: Terrain,
-  q: Float32Array,
+  values: Float32Array,
   opacity: number = 0.6,
   colormap: Colormap = "cool-warm",
-  scale: ColorScale = "logarithmic",
-): { range: QRange; bounds: ColorBounds } {
+  scale: ColorScale = "linear",
+): { range: ValueRange; bounds: ColorBounds } {
   const ctx = canvas.getContext("2d");
   if (!ctx) {
     throw new Error("Could not get 2D context from canvas");
@@ -223,9 +222,7 @@ export function blendToCanvas(
   // ── Overlay: Q heatmap with opacity ─────────────────────────────────────
   const overlayData = ctx.createImageData(w, h);
   const overlayPx   = overlayData.data;
-  const range       = rangeOfQ(q);
-  const values      = new Float32Array(w * h);
-  for (let i = 0; i < w * h; i++) values[i] = q[i * 4]; // R channel holds Q
+  const range       = rangeOf(values);
   const bounds      = colorBounds(values, scale);
 
   for (let i = 0; i < w * h; i++) {

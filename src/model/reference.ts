@@ -5,6 +5,14 @@ const clamp = (value: number, min: number, max: number): number =>
   Math.min(Math.max(value, min), max);
 
 /**
+ * Equivalent distance of a panorama quality Q given in square metres (MODEL.md §1.6).
+ * It is the root-mean-square distance to the visible terrain over all directions, in metres.
+ */
+export function equivalentDistance(q: number): number {
+  return Math.sqrt(q / (4 * Math.PI));
+}
+
+/**
  * Computes the panorama quality Q of one pixel, in square metres (MODEL.md §4).
  *
  * @param terrain Heightmap with at least 2 samples on each axis. Sample (i, j) is at

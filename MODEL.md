@@ -78,6 +78,32 @@ $$z(\rho) = h - \frac{\rho^2}{2R}$$
 with $R$ the planet radius (default: $6{,}371{,}000\,\text{m}$). The approximation is
 valid for $\rho \ll R$. The `flatEarth` option sets the drop to 0.
 
+### 1.6 Equivalent distance
+
+$Q$ is an area, and its values are spread over several orders of magnitude: on real terrain,
+a few points have a $Q$ thousands of times larger than the others. The measure reported to
+the reader is therefore the **equivalent distance**:
+
+$$d(P) = \sqrt{\frac{Q(P)}{4\pi}}$$
+
+$d$ is a length. By the ray form of §2.2, $Q$ is the integral of $r^2 \tau(r)$ over the
+directions that hit terrain. $d$ is therefore the root-mean-square distance to the visible
+terrain over all directions of the sphere, where a direction that hits no terrain counts as
+distance 0, and where the atmosphere reduces each distance by the factor $\sqrt{\tau}$.
+
+| Situation at $P$ | Value of $d(P)$ |
+|---|---|
+| No terrain is visible | 0 |
+| Without atmosphere, the observer is at the centre of a sphere of radius $a$ | $a$ |
+
+With atmospheric damping, $r^2 \tau(r)$ is largest at $r = 2 / \beta$, so $d$ has an upper
+bound:
+
+$$d(P) \le \frac{2}{e\,\beta}$$
+
+where $e$ is the base of the natural logarithm. At a visual range of 50 km, the bound is
+9.4 km. Without damping, $d$ has no upper bound.
+
 ---
 
 ## 2. Equivalent Forms
@@ -196,14 +222,15 @@ features at the far edge of the tile.
 
 ## 5. Display
 
-$Q$ has no fixed range. A heatmap must show the minimum and maximum of $Q$ over the
-displayed field (in km²), and the two values of $Q$ at the ends of its colour scale.
+A heatmap must display the equivalent distance $d$ of §1.6. $d$ has no fixed range, so the
+heatmap must show the minimum and maximum of $d$ over the displayed field, and the two
+values of $d$ at the ends of its colour scale.
 
-On real terrain, a few points have a $Q$ much larger or much smaller than the rest. A colour
-scale that runs linearly from the minimum to the maximum then gives almost all points the
-same colour. The colour scale should run between two percentiles of $Q$ (the 1st and the
-99th), and should be linear in $\log Q$ by default. $Q$ can be exactly 0, so the logarithmic
-scale needs a positive lower bound.
+A few points have a $d$ much larger or much smaller than the rest. The colour scale should
+run between two percentiles of $d$ (the 1st and the 99th), so that these points do not
+decide the colours of all the others. The scale should be linear in $d$ by default. A scale
+that is linear in $\log d$ is a useful option; $d$ can be exactly 0, so that scale needs a
+positive lower bound.
 
 ---
 

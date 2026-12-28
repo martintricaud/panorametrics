@@ -5,7 +5,7 @@ import type { Terrain } from "./terrain/terrain.ts";
 import { loadTerrain } from "./terrain/tiles.ts";
 import { runBitmapPipeline } from "./gpu/bitmap-pipeline.ts";
 import { DEFAULT_PARAMS, type PanoramaParams } from "./model/params.ts";
-import { panoramaQuality } from "./model/reference.ts";
+import { equivalentDistance, panoramaQuality } from "./model/reference.ts";
 import {
   readTextureToFloat32,
   blendToCanvas,
@@ -63,9 +63,11 @@ function visualRangeKm(position: number, lastPosition: number): number {
   return Number(km.toPrecision(2));
 }
 
-/** Format an area given in square metres as a number of km² with three significant digits. */
-function formatKm2(squareMetres: number): string {
-  return String(Number((squareMetres / 1e6).toPrecision(3)));
+/** Format a distance given in metres with three significant digits, in m below 1 km and in km above. */
+function formatDistance(metres: number): string {
+  return metres < 1000
+    ? `${Number(metres.toPrecision(3))} m`
+    : `${Number((metres / 1000).toPrecision(3))} km`;
 }
 
 /** Generate a random terrain. Its window is the whole heightmap. */
@@ -169,7 +171,8 @@ async function run(): Promise<void> {
   let terrain: Terrain = generateTerrain();
   let heightmapTex: GPUTexture = uploadHeightmap(device, terrain);
   // Last computed field with its terrain, so that opacity changes need no recompute
-  let last: { q: Float32Array; terrain: Terrain } | null = null;
+  // Equivalent distance of each window sample in metres, and the terrain it was computed on.
+  let last: { distances: Float32Array; terrain: Terrain } | null = null;
   let computing = false;
   let recomputeRequested = false;
   let downloading = false;
@@ -182,7 +185,7 @@ async function run(): Promise<void> {
   }
 
   function currentScale(): ColorScale {
-    return scaleSelect.value === "linear" ? "linear" : "logarithmic";
+    return scaleSelect.value === "logarithmic" ? "logarithmic" : "linear";
   }
 
   function currentOpacity(): number {
@@ -220,7 +223,10 @@ async function run(): Promise<void> {
     const qTex = await runBitmapPipeline(device, heightmapTex, computed, params);
     const q    = await readTextureToFloat32(device, qTex, width, height);
     qTex.destroy();
-    last = { q, terrain: computed };
+    // The red channel of each pixel holds Q.
+    const distances = new Float32Array(width * height);
+    for (let i = 0; i < distances.length; i++) distances[i] = equivalentDistance(q[i * 4]);
+    last = { distances, terrain: computed };
     blend();
     terrainInfoEl.textContent = describeTerrain(computed);
     const elapsed = Math.round(performance.now() - t0);
@@ -306,13 +312,13 @@ async function run(): Promise<void> {
     if (canvas.height !== height) canvas.height = height;
     const scale = currentScale();
     const { range, bounds } = blendToCanvas(
-      canvas, last.terrain, last.q, currentOpacity(), colormap, scale,
+      canvas, last.terrain, last.distances, currentOpacity(), colormap, scale,
     );
     qRangeEl.textContent =
-      `Q: ${formatKm2(range.min)} to ${formatKm2(range.max)} km². ` +
+      `Equivalent distance: ${formatDistance(range.min)} to ${formatDistance(range.max)}. ` +
       `The colours are ${scale} between the 1st and the 99th percentile.`;
-    colorLowEl.textContent  = `${formatKm2(bounds.low)} km² or less`;
-    colorHighEl.textContent = `${formatKm2(bounds.high)} km² or more`;
+    colorLowEl.textContent  = `${formatDistance(bounds.low)} or less`;
+    colorHighEl.textContent = `${formatDistance(bounds.high)} or more`;
     colorBar.style.background = colormapGradient(colormap);
   }
 
