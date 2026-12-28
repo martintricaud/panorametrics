@@ -33,6 +33,7 @@
       }
       .controls select,
       .controls input[type="range"],
+      .controls input[type="number"],
       .controls button {
         background: #222;
         color: #eee;
@@ -42,6 +43,7 @@
         font-size: 0.9rem;
         cursor: pointer;
       }
+      .controls input[type="number"] { width: 6.5em; cursor: text; }
       .controls button:hover { background: #333; }
       #visual-range-value { min-width: 6em; }
       .scale {
@@ -58,6 +60,9 @@
         border: 1px solid #444;
       }
       #q-range { font-size: 0.9rem; margin: 0.5rem 0; min-height: 1.2em; }
+      #terrain-info { font-size: 0.9rem; margin: 0.5rem 0 0; min-height: 1.2em; }
+      #attribution { font-size: 0.8rem; color: #aaa; margin: 0 0 0.5rem; }
+      #attribution a { color: #8bf; }
       #status {
         font-size: 0.9rem;
         color: #555;
@@ -92,6 +97,24 @@
 
       <button id="regen">Regenerate terrain</button>
     </div>
+    <div class="controls">
+      <label for="latitude">Latitude:</label>
+      <input type="number" id="latitude" min="-85" max="85" step="any" value="45.8326" />
+
+      <label for="longitude">Longitude:</label>
+      <input type="number" id="longitude" min="-180" max="180" step="any" value="6.8652" />
+
+      <label for="zoom">Zoom:</label>
+      <select id="zoom">
+        <option value="8">8</option>
+        <option value="9">9</option>
+        <option value="10" selected>10</option>
+        <option value="11">11</option>
+        <option value="12">12</option>
+      </select>
+
+      <button id="load">Load terrain</button>
+    </div>
     <p id="q-range"></p>
     <div class="scale">
       <span>Minimum</span>
@@ -99,7 +122,12 @@
       <span>Maximum</span>
     </div>
     <canvas id="terrain" width="512" height="512"></canvas>
+    <p id="terrain-info"></p>
     <p id="status">Computing…</p>
+    <p id="attribution">
+      Elevation data: AWS Terrain Tiles. See the
+      <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">data sources and their attribution</a>.
+    </p>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

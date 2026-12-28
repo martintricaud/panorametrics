@@ -133,11 +133,18 @@ All lengths are in metres.
 | `visualRange` | `50_000` | Visual range $V_r$; `Infinity` disables atmospheric damping |
 | `planetRadius` | `6_371_000` | Radius $R$ used for the curvature drop |
 | `flatEarth` | `false` | When `true`, the curvature drop is 0 |
-| `heightScale` | `1.0` | Metres per raw elevation unit |
-| `horizontalScale` | `1.0` | Metres per pixel (bitmap) or per mesh unit (mesh) |
-| `seaLevelValue` | `0` | Raw elevation value that corresponds to 0 m above sea level |
-| `azimuthSamples` | `360` | Number of azimuths $N_\theta$ (height-field form) |
-| `radialStep` | `horizontalScale` | Step $\Delta\rho$ along each azimuth (height-field form) |
+| `azimuthSamples` | `90` | Number of azimuths $N_\theta$ (height-field form) |
+| `radialStep` | `100` | Step $\Delta\rho$ along each azimuth (height-field form). The page sets it to the horizontal scale of the terrain. |
+
+The horizontal scale is the distance in metres between neighbouring samples of the
+heightmap. It is a property of the terrain, and it is not a parameter of the model:
+
+- Generated terrain has a horizontal scale of 100 m.
+- Terrain loaded from elevation tiles has the scale of the Web Mercator projection at the
+  centre of the loaded block: $156543.03392 \cdot \cos(\text{latitude}) / 2^{\text{zoom}}$.
+
+The heightmap holds elevations in metres above sea level, so the model needs no parameter
+for the unit or the origin of the elevations.
 
 ---
 

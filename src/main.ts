@@ -2,6 +2,7 @@ import { generateHeightmap } from "./noise.ts";
 import { initWebGPU } from "./gpu/device.ts";
 import { uploadHeightmap } from "./terrain/bitmap.ts";
 import type { Terrain } from "./terrain/terrain.ts";
+import { loadTerrain } from "./terrain/tiles.ts";
 import { runBitmapPipeline } from "./gpu/bitmap-pipeline.ts";
 import { DEFAULT_PARAMS, type PanoramaParams } from "./model/params.ts";
 import { panoramaQuality } from "./model/reference.ts";
@@ -30,6 +31,13 @@ const CHECK_FRACTIONS = [0.2, 0.4, 0.6, 0.8];
 
 /** Smallest denominator of the relative difference, in square metres. */
 const CHECK_FLOOR = 1;
+
+/** Text of the status line and its CSS colour. */
+type Status = { text: string; color: string };
+
+const PENDING_COLOR = "#999";
+const DONE_COLOR    = "#2a7";
+const ERROR_COLOR   = "#f77";
 
 window.addEventListener("load", () => {
   void run();
@@ -72,6 +80,23 @@ function generateTerrain(): Terrain {
   };
 }
 
+/** Describe the elevation range of the terrain's window and the horizontal scale. */
+function describeTerrain({ data, width, horizontalScale, window: area }: Terrain): string {
+  let lowest  = Infinity;
+  let highest = -Infinity;
+  for (let y = area.y; y < area.y + area.height; y++) {
+    for (let x = area.x; x < area.x + area.width; x++) {
+      const elevation = data[y * width + x];
+      if (elevation < lowest) lowest = elevation;
+      if (elevation > highest) highest = elevation;
+    }
+  }
+  return (
+    `Terrain: ${Math.round(lowest)} to ${Math.round(highest)} m, ` +
+    `${Math.round(horizontalScale)} m per sample`
+  );
+}
+
 /** Largest relative difference between the GPU field and the reference on the check pixels. */
 function largestDifference(
   q: Float32Array,
@@ -103,13 +128,34 @@ async function run(): Promise<void> {
   const colormapSelect    = getElement("colormap", HTMLSelectElement);
   const opacitySlider     = getElement("opacity", HTMLInputElement);
   const regenBtn          = getElement("regen", HTMLButtonElement);
+  const latitudeInput     = getElement("latitude", HTMLInputElement);
+  const longitudeInput    = getElement("longitude", HTMLInputElement);
+  const zoomSelect        = getElement("zoom", HTMLSelectElement);
+  const loadBtn           = getElement("load", HTMLButtonElement);
+  const terrainInfoEl     = getElement("terrain-info", HTMLParagraphElement);
   const qRangeEl          = getElement("q-range", HTMLParagraphElement);
   const colorBar          = getElement("color-bar", HTMLDivElement);
   const statusEl          = getElement("status", HTMLParagraphElement);
 
-  function setStatus(msg: string, done: boolean = false): void {
-    statusEl.textContent  = msg;
-    statusEl.style.color  = done ? "#2a7" : "#555";
+  let computeStatus: Status = { text: "Computing…", color: PENDING_COLOR };
+  // Status of the last terrain load. It is null when the load succeeded or was replaced.
+  let loadStatus: Status | null = null;
+
+  /** Show the load status if there is one, and the computation status otherwise. */
+  function showStatus(): void {
+    const { text, color } = loadStatus ?? computeStatus;
+    statusEl.textContent = text;
+    statusEl.style.color = color;
+  }
+
+  function setComputeStatus(text: string, color: string): void {
+    computeStatus = { text, color };
+    showStatus();
+  }
+
+  function setLoadStatus(status: Status | null): void {
+    loadStatus = status;
+    showStatus();
   }
 
   // ── WebGPU device ──────────────────────────────────────────────────────────
@@ -122,6 +168,9 @@ async function run(): Promise<void> {
   let last: { q: Float32Array; terrain: Terrain } | null = null;
   let computing = false;
   let recomputeRequested = false;
+  let downloading = false;
+  // Number of the last terrain request. A download with a lower number is discarded.
+  let terrainRequest = 0;
 
   // ── Helpers to read current control values ─────────────────────────────────
   function currentColormap(): Colormap {
@@ -157,7 +206,7 @@ async function run(): Promise<void> {
     const params   = currentParams();
     const computed = terrain; // `terrain` can be replaced during the pass
     const { width, height } = computed.window;
-    setStatus(`Computing… (${params.azimuthSamples} azimuths)`);
+    setComputeStatus(`Computing… (${params.azimuthSamples} azimuths)`, PENDING_COLOR);
     const t0 = performance.now();
 
     const qTex = await runBitmapPipeline(device, heightmapTex, computed, params);
@@ -165,20 +214,22 @@ async function run(): Promise<void> {
     qTex.destroy();
     last = { q, terrain: computed };
     blend();
+    terrainInfoEl.textContent = describeTerrain(computed);
     const elapsed = Math.round(performance.now() - t0);
 
     if (recomputeRequested) return; // the next pass replaces this result
     const percent = (largestDifference(q, computed, params) * 100).toPrecision(2);
     const pixels  = CHECK_FRACTIONS.length ** 2;
-    setStatus(
+    setComputeStatus(
       `Done in ${elapsed} ms. GPU vs reference: max difference ${percent}% on ${pixels} pixels`,
-      true,
+      DONE_COLOR,
     );
   }
 
   /** Run one pass at a time. Requests made during a pass share one following pass. */
   async function recompute(): Promise<void> {
     recomputeRequested = true;
+    if (!downloading) setLoadStatus(null); // removes the error of a failed load
     if (computing) return;
     computing = true;
     try {
@@ -188,9 +239,52 @@ async function run(): Promise<void> {
       }
     } catch (error) {
       console.error(error);
-      setStatus("The computation failed. The browser console shows the error.");
+      setComputeStatus(
+        "The computation failed. The browser console shows the error.",
+        ERROR_COLOR,
+      );
     } finally {
       computing = false;
+    }
+  }
+
+  // ── Terrain replacement ────────────────────────────────────────────────────
+  function replaceTerrain(next: Terrain): void {
+    heightmapTex.destroy();
+    terrain      = next;
+    heightmapTex = uploadHeightmap(device, terrain);
+    void recompute();
+  }
+
+  function regenerate(): void {
+    terrainRequest++;
+    downloading = false;
+    replaceTerrain(generateTerrain());
+  }
+
+  /** Load the terrain of the location fields. An error leaves the current terrain in place. */
+  async function loadLocation(): Promise<void> {
+    const request = ++terrainRequest;
+    downloading = true;
+    setLoadStatus({
+      text: "Computing will start after the download. The page is downloading elevation tiles.",
+      color: PENDING_COLOR,
+    });
+    try {
+      // An empty field gives NaN, which `loadTerrain` rejects.
+      const loaded = await loadTerrain(
+        latitudeInput.valueAsNumber,
+        longitudeInput.valueAsNumber,
+        Number(zoomSelect.value),
+      );
+      if (request !== terrainRequest) return;
+      downloading = false;
+      replaceTerrain(loaded);
+    } catch (error) {
+      if (request !== terrainRequest) return;
+      downloading = false;
+      const text = error instanceof Error ? error.message : String(error);
+      setLoadStatus({ text, color: ERROR_COLOR });
     }
   }
 
@@ -218,12 +312,8 @@ async function run(): Promise<void> {
     showVisualRange();
     void recompute();
   });
-  regenBtn.addEventListener("click", () => {
-    heightmapTex.destroy();
-    terrain      = generateTerrain();
-    heightmapTex = uploadHeightmap(device, terrain);
-    void recompute();
-  });
+  regenBtn.addEventListener("click", () => { regenerate(); });
+  loadBtn.addEventListener("click", () => { void loadLocation(); });
 
   // ── Initial render ─────────────────────────────────────────────────────────
   showVisualRange();
