@@ -18,8 +18,16 @@
         color: #eee;
       }
       h1 { font-size: 1.2rem; margin-bottom: 0.5rem; }
-      canvas {
+      [hidden] { display: none !important; }
+      #terrain {
         display: block;
+        border: 1px solid #444;
+      }
+      #map {
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 902px;
+        height: 562px;
         border: 1px solid #444;
       }
       .controls {
@@ -33,7 +41,6 @@
       }
       .controls select,
       .controls input[type="range"],
-      .controls input[type="number"],
       .controls button {
         background: #222;
         color: #eee;
@@ -43,8 +50,12 @@
         font-size: 0.9rem;
         cursor: pointer;
       }
-      .controls input[type="number"] { width: 6.5em; cursor: text; }
       .controls button:hover { background: #333; }
+      #map-controls {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+      }
       #visual-range-value { min-width: 6em; }
       .scale {
         display: flex;
@@ -100,26 +111,28 @@
 
       <label for="opacity">Opacity:</label>
       <input type="range" id="opacity" min="0" max="100" value="60" style="width:80px;" />
-
-      <button id="regen">Regenerate terrain</button>
     </div>
     <div class="controls">
-      <label for="latitude">Latitude:</label>
-      <input type="number" id="latitude" min="-85" max="85" step="any" value="45.8326" />
-
-      <label for="longitude">Longitude:</label>
-      <input type="number" id="longitude" min="-180" max="180" step="any" value="6.8652" />
-
-      <label for="zoom">Zoom:</label>
-      <select id="zoom">
-        <option value="8">8</option>
-        <option value="9">9</option>
-        <option value="10" selected>10</option>
-        <option value="11">11</option>
-        <option value="12">12</option>
+      <label for="source">Source:</label>
+      <select id="source">
+        <option value="map">Map</option>
+        <option value="generated">Generated terrain</option>
       </select>
 
-      <button id="load">Load terrain</button>
+      <div id="map-controls">
+        <label for="detail">Detail level:</label>
+        <select id="detail">
+          <option value="8">8</option>
+          <option value="9">9</option>
+          <option value="10" selected>10</option>
+          <option value="11">11</option>
+          <option value="12">12</option>
+        </select>
+
+        <button id="compute">Compute this area</button>
+      </div>
+
+      <button id="regen" hidden>Regenerate terrain</button>
     </div>
     <p id="q-range"></p>
     <div class="scale">
@@ -127,9 +140,10 @@
       <div id="color-bar"></div>
       <span id="color-high"></span>
     </div>
-    <canvas id="terrain" width="512" height="512"></canvas>
+    <div id="map"></div>
+    <canvas id="terrain" width="512" height="512" hidden></canvas>
     <p id="terrain-info"></p>
-    <p id="status">Computing…</p>
+    <p id="status"></p>
     <p id="attribution">
       Elevation data: AWS Terrain Tiles. See the
       <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">data sources and their attribution</a>.
