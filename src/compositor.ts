@@ -101,6 +101,37 @@ export type Colormap = "cool-warm" | "viridis";
 /** Smallest and largest Q of a field, in square metres. */
 export type QRange = { min: number; max: number };
 
+export type ColorScale = "logarithmic" | "linear";
+
+/** Values of Q that take the minimum colour (`low` and below) and the maximum colour (`high` and above). */
+export type ColorBounds = { low: number; high: number };
+
+/** The logarithmic scale covers at most this ratio between its two bounds. */
+const LOG_SCALE_MAX_RATIO = 1e4;
+
+/**
+ * Bounds of the colour scale: the 1st and the 99th percentile of the values.
+ * A few extreme values therefore do not decide the colours of all the others.
+ * The logarithmic scale cannot start at 0, so its lower bound is at most four decades below the upper one.
+ */
+export function colorBounds(values: Float32Array, scale: ColorScale): ColorBounds {
+  const sorted = Float32Array.from(values).sort();
+  const percentile = (fraction: number): number => sorted[Math.round(fraction * (sorted.length - 1))];
+  const high = percentile(0.99);
+  const low = percentile(0.01);
+  return { low: scale === "logarithmic" ? Math.max(low, high / LOG_SCALE_MAX_RATIO) : low, high };
+}
+
+/** Position of a value of Q on the colormap, from 0 (minimum colour) to 1 (maximum colour). */
+export function colorPosition(q: number, bounds: ColorBounds, scale: ColorScale): number {
+  const { low, high } = bounds;
+  if (!(high > low)) return 0; // the bounds have no span
+  const t = scale === "linear"
+    ? (q - low) / (high - low)
+    : Math.log(Math.max(q, low) / low) / Math.log(high / low);
+  return Math.min(1, Math.max(0, t));
+}
+
 function colorAt(colormap: Colormap, t: number): [number, number, number] {
   return colormap === "viridis" ? viridis(t) : coolWarm(t);
 }
@@ -139,14 +170,15 @@ function windowElevations(terrain: Terrain): Float32Array {
 /**
  * Blend the grayscale elevations of the terrain's window with the Q heatmap onto a canvas.
  * Grays are linear in elevation, from the minimum to the maximum of the window.
- * Colours are linear in Q, from the minimum to the maximum of the field.
+ * Colours follow the given scale between the bounds that `colorBounds` returns.
  *
  * @param canvas     Target HTMLCanvasElement (must have the size of the window)
  * @param terrain    Terrain whose window is displayed
  * @param q          rgba32float pixels from the compute shader, 4 values per window sample
  * @param opacity    Heatmap overlay opacity (default 0.6)
  * @param colormap   Which colormap to use (default 'cool-warm')
- * @returns          The range of Q that the colours cover
+ * @param scale      How Q maps to a position on the colormap (default 'logarithmic')
+ * @returns          The smallest and largest Q of the field, and the bounds of the colour scale
  */
 export function blendToCanvas(
   canvas: HTMLCanvasElement,
@@ -154,7 +186,8 @@ export function blendToCanvas(
   q: Float32Array,
   opacity: number = 0.6,
   colormap: Colormap = "cool-warm",
-): QRange {
+  scale: ColorScale = "logarithmic",
+): { range: QRange; bounds: ColorBounds } {
   const ctx = canvas.getContext("2d");
   if (!ctx) {
     throw new Error("Could not get 2D context from canvas");
@@ -191,11 +224,12 @@ export function blendToCanvas(
   const overlayData = ctx.createImageData(w, h);
   const overlayPx   = overlayData.data;
   const range       = rangeOfQ(q);
-  const span        = range.max - range.min;
+  const values      = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) values[i] = q[i * 4]; // R channel holds Q
+  const bounds      = colorBounds(values, scale);
 
   for (let i = 0; i < w * h; i++) {
-    const qVal  = q[i * 4];   // R channel holds Q (shader stores Q,Q,Q,1)
-    const t     = span > 0 ? (qVal - range.min) / span : 0; // a uniform field has no span
+    const t     = colorPosition(values[i], bounds, scale);
     const [r, g, b] = colorAt(colormap, t);
     const o4    = i * 4;
     overlayPx[o4]     = r;
@@ -214,5 +248,5 @@ export function blendToCanvas(
 
   ctx.drawImage(tmp, 0, 0);
 
-  return range;
+  return { range, bounds };
 }

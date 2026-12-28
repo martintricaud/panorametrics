@@ -196,8 +196,14 @@ features at the far edge of the tile.
 
 ## 5. Display
 
-$Q$ has no fixed range. A heatmap must map colours to the minimum and maximum of $Q$ over
-the displayed field, and must show that range (in km²) next to the colour scale.
+$Q$ has no fixed range. A heatmap must show the minimum and maximum of $Q$ over the
+displayed field (in km²), and the two values of $Q$ at the ends of its colour scale.
+
+On real terrain, a few points have a $Q$ much larger or much smaller than the rest. A colour
+scale that runs linearly from the minimum to the maximum then gives almost all points the
+same colour. The colour scale should run between two percentiles of $Q$ (the 1st and the
+99th), and should be linear in $\log Q$ by default. $Q$ can be exactly 0, so the logarithmic
+scale needs a positive lower bound.
 
 ---
 

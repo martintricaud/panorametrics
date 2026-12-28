@@ -92,6 +92,12 @@
         <option value="viridis">Viridis</option>
       </select>
 
+      <label for="scale">Scale:</label>
+      <select id="scale">
+        <option value="logarithmic">Logarithmic</option>
+        <option value="linear">Linear</option>
+      </select>
+
       <label for="opacity">Opacity:</label>
       <input type="range" id="opacity" min="0" max="100" value="60" style="width:80px;" />
 
@@ -117,9 +123,9 @@
     </div>
     <p id="q-range"></p>
     <div class="scale">
-      <span>Minimum</span>
+      <span id="color-low"></span>
       <div id="color-bar"></div>
-      <span>Maximum</span>
+      <span id="color-high"></span>
     </div>
     <canvas id="terrain" width="512" height="512"></canvas>
     <p id="terrain-info"></p>

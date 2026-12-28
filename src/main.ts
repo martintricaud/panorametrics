@@ -11,6 +11,7 @@ import {
   blendToCanvas,
   colormapGradient,
   type Colormap,
+  type ColorScale,
 } from "./compositor.ts";
 
 /** Samples on each axis of the generated heightmap. */
@@ -126,6 +127,7 @@ async function run(): Promise<void> {
   const visualRangeSlider = getElement("visual-range", HTMLInputElement);
   const visualRangeValue  = getElement("visual-range-value", HTMLOutputElement);
   const colormapSelect    = getElement("colormap", HTMLSelectElement);
+  const scaleSelect       = getElement("scale", HTMLSelectElement);
   const opacitySlider     = getElement("opacity", HTMLInputElement);
   const regenBtn          = getElement("regen", HTMLButtonElement);
   const latitudeInput     = getElement("latitude", HTMLInputElement);
@@ -135,6 +137,8 @@ async function run(): Promise<void> {
   const terrainInfoEl     = getElement("terrain-info", HTMLParagraphElement);
   const qRangeEl          = getElement("q-range", HTMLParagraphElement);
   const colorBar          = getElement("color-bar", HTMLDivElement);
+  const colorLowEl        = getElement("color-low", HTMLSpanElement);
+  const colorHighEl       = getElement("color-high", HTMLSpanElement);
   const statusEl          = getElement("status", HTMLParagraphElement);
 
   let computeStatus: Status = { text: "Computing…", color: PENDING_COLOR };
@@ -175,6 +179,10 @@ async function run(): Promise<void> {
   // ── Helpers to read current control values ─────────────────────────────────
   function currentColormap(): Colormap {
     return colormapSelect.value === "viridis" ? "viridis" : "cool-warm";
+  }
+
+  function currentScale(): ColorScale {
+    return scaleSelect.value === "linear" ? "linear" : "logarithmic";
   }
 
   function currentOpacity(): number {
@@ -296,15 +304,21 @@ async function run(): Promise<void> {
     // Assigning a canvas size clears the canvas, even when the size is the same.
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
-    const { min, max } = blendToCanvas(
-      canvas, last.terrain, last.q, currentOpacity(), colormap,
+    const scale = currentScale();
+    const { range, bounds } = blendToCanvas(
+      canvas, last.terrain, last.q, currentOpacity(), colormap, scale,
     );
-    qRangeEl.textContent = `Q: ${formatKm2(min)} to ${formatKm2(max)} km²`;
+    qRangeEl.textContent =
+      `Q: ${formatKm2(range.min)} to ${formatKm2(range.max)} km². ` +
+      `The colours are ${scale} between the 1st and the 99th percentile.`;
+    colorLowEl.textContent  = `${formatKm2(bounds.low)} km² or less`;
+    colorHighEl.textContent = `${formatKm2(bounds.high)} km² or more`;
     colorBar.style.background = colormapGradient(colormap);
   }
 
   // ── Event listeners ────────────────────────────────────────────────────────
   colormapSelect.addEventListener("change", () => { blend(); });
+  scaleSelect.addEventListener("change", () => { blend(); });
   opacitySlider.addEventListener("input", () => { blend(); });
   azimuthSelect.addEventListener("change", () => { void recompute(); });
   visualRangeSlider.addEventListener("input", () => { showVisualRange(); });

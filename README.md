@@ -22,13 +22,14 @@ The computation runs on the GPU with WebGPU. After each computation, the page co
 | **Azimuths** | Sets the number of directions computed around each point: 90, 180 or 360. A higher number is more accurate and slower. |
 | **Visual range** | Sets the distance at which a dark object keeps 2% of its contrast, from 5 km (haze) to 300 km (very clean air). The last position disables the atmospheric damping. |
 | **Colormap** | Selects the colours: cool-warm (blue, white, red) or viridis (purple, teal, yellow). |
+| **Scale** | Selects how Q maps to the colours: logarithmic (default) or linear. |
 | **Opacity** | Sets the opacity of the heatmap over the grayscale heightmap. |
 | **Regenerate terrain** | Generates a new random terrain and computes Q again. |
 | **Latitude**, **Longitude** | Set the location to load, in degrees. The latitude must be between -85 and 85. The default location is Mont Blanc. |
 | **Zoom** | Sets the zoom level of the elevation tiles, from 8 to 12. Each level halves the distance between samples and the width of the displayed area. |
 | **Load terrain** | Downloads the elevation around the location and computes Q on it. If the download fails, the status line shows the error and the previous terrain stays displayed. |
 
-The colours are linear between the minimum and the maximum of Q over the displayed area. The page shows this range above the canvas. The range changes with the terrain and with the settings, so the same colour can mean different values in two computations.
+The page shows the minimum and the maximum of Q over the displayed area above the canvas. The colours cover the range between the 1st and the 99th percentile of Q, so that a few extreme points do not decide the colours of all the others. The two ends of the colour bar show these two values. Points below the 1st percentile take the minimum colour, and points above the 99th percentile take the maximum colour. On the logarithmic scale, equal ratios of Q are equal distances on the colour bar. The logarithmic scale covers at most four decades. The range changes with the terrain and with the settings, so the same colour can mean different values in two computations.
 
 The page also shows the elevation range of the displayed area and the distance between samples.
 
