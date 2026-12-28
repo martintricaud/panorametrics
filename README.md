@@ -6,12 +6,14 @@ The terrain is either generated or loaded from public elevation tiles. The page 
 
 The computation runs on the GPU with WebGPU. After each computation, the page compares the GPU result with a TypeScript implementation of the model on 16 pixels and shows the largest relative difference.
 
+The page is published at https://martintricaud.github.io/panorametrics/. A GitHub Actions workflow tests, builds and deploys it on every push to `main`.
+
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `pnpm install` | Installs the dependencies |
-| `pnpm dev` | Starts the development server and prints its URL (usually `http://localhost:5173`) |
+| `pnpm dev` | Starts the development server and prints its URL (usually `http://localhost:5173/panorametrics/`) |
 | `pnpm test` | Runs the tests of the TypeScript implementation |
 | `pnpm build` | Checks the types and builds the page into `dist` |
 
