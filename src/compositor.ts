@@ -167,6 +167,46 @@ function windowElevations(terrain: Terrain): Float32Array {
 }
 
 /**
+ * Draws the opaque colours of a field and sets the canvas to the size of the field.
+ * Colours follow the given scale between the bounds that `colorBounds` returns.
+ *
+ * @param values     Field to draw, one value per pixel, row-major
+ * @returns          The smallest and largest value of the field, and the bounds of the colour scale
+ */
+export function drawHeatmap(
+  canvas: HTMLCanvasElement | OffscreenCanvas,
+  values: Float32Array,
+  width: number,
+  height: number,
+  colormap: Colormap,
+  scale: ColorScale,
+): { range: ValueRange; bounds: ColorBounds } {
+  // Assigning a canvas size clears the canvas, even when the size is the same.
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new Error("Could not get 2D context from the heatmap canvas");
+  }
+
+  const image  = ctx.createImageData(width, height);
+  const pixels = image.data;
+  const range  = rangeOf(values);
+  const bounds = colorBounds(values, scale);
+
+  for (let i = 0; i < width * height; i++) {
+    const [r, g, b] = colorAt(colormap, colorPosition(values[i], bounds, scale));
+    pixels[i * 4]     = r;
+    pixels[i * 4 + 1] = g;
+    pixels[i * 4 + 2] = b;
+    pixels[i * 4 + 3] = 255;
+  }
+
+  ctx.putImageData(image, 0, 0);
+  return { range, bounds };
+}
+
+/**
  * Blend the grayscale elevations of the terrain's window with a heatmap onto a canvas.
  * Grays are linear in elevation, from the minimum to the maximum of the window.
  * Colours follow the given scale between the bounds that `colorBounds` returns.
@@ -220,30 +260,12 @@ export function blendToCanvas(
   ctx.putImageData(baseData, 0, 0);
 
   // ── Overlay: Q heatmap with opacity ─────────────────────────────────────
-  const overlayData = ctx.createImageData(w, h);
-  const overlayPx   = overlayData.data;
-  const range       = rangeOf(values);
-  const bounds      = colorBounds(values, scale);
+  const overlay = new OffscreenCanvas(w, h);
+  const result  = drawHeatmap(overlay, values, w, h, colormap, scale);
 
-  for (let i = 0; i < w * h; i++) {
-    const t     = colorPosition(values[i], bounds, scale);
-    const [r, g, b] = colorAt(colormap, t);
-    const o4    = i * 4;
-    overlayPx[o4]     = r;
-    overlayPx[o4 + 1] = g;
-    overlayPx[o4 + 2] = b;
-    overlayPx[o4 + 3] = Math.round(opacity * 255);
-  }
+  ctx.globalAlpha = opacity;
+  ctx.drawImage(overlay, 0, 0);
+  ctx.globalAlpha = 1; // the context keeps its state between calls
 
-  // Use a temporary canvas so we can draw with globalAlpha
-  const tmp = new OffscreenCanvas(w, h);
-  const tmpCtx = tmp.getContext("2d");
-  if (!tmpCtx) {
-    throw new Error("Could not get 2D context from OffscreenCanvas");
-  }
-  tmpCtx.putImageData(overlayData, 0, 0);
-
-  ctx.drawImage(tmp, 0, 0);
-
-  return { range, bounds };
+  return result;
 }

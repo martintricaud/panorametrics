@@ -4,6 +4,7 @@ import {
   loadTerrain,
   metresPerSample,
   tileBlock,
+  windowBounds,
   type FetchTile,
 } from "./tiles.ts";
 
@@ -55,6 +56,31 @@ describe("tileBlock", () => {
     expect(() => tileBlock(0, -Infinity, 10)).toThrow(/longitude -Infinity/);
     expect(() => tileBlock(0, 0, NaN)).toThrow(/zoom NaN/);
     expect(() => tileBlock(0, 0, 1)).toThrow(/zoom 1/);
+  });
+});
+
+describe("windowBounds", () => {
+  it("returns the edges of the central tiles", () => {
+    // The central tiles are x 531 to 532 and y 364 to 365.
+    const bounds = windowBounds(tileBlock(45.8326, 6.8652, 10));
+    const northOfRow = (row: number): number =>
+      (Math.atan(Math.sinh(Math.PI * (1 - (2 * row) / 1024))) * 180) / Math.PI;
+    expect(Math.abs(bounds.west - 6.68)).toBeLessThan(0.001);
+    expect(Math.abs(bounds.east - 7.383)).toBeLessThan(0.001);
+    expect(Math.abs(bounds.north - northOfRow(364))).toBeLessThan(0.001);
+    expect(Math.abs(bounds.south - northOfRow(366))).toBeLessThan(0.001);
+    expect(bounds.north).toBeGreaterThan(45.8326);
+    expect(bounds.south).toBeLessThan(45.8326);
+  });
+
+  it("does not wrap the longitudes at the 180° meridian", () => {
+    const span = 360 / 1024;
+    const east = windowBounds(tileBlock(0, 180, 10));
+    expect(east.west).toBeCloseTo(180 - span, 10);
+    expect(east.east).toBeCloseTo(180 + span, 10);
+    const west = windowBounds(tileBlock(0, -180, 10));
+    expect(west.west).toBeCloseTo(-180 - span, 10);
+    expect(west.east).toBeCloseTo(-180 + span, 10);
   });
 });
 
@@ -111,6 +137,14 @@ describe("loadTerrain", () => {
     expect(data[3 * 1024 + 5]).toBe(9);
     expect(data[(256 + 3) * 1024 + 512 + 5]).toBe(9);
     expect(data[5 * 1024 + 3]).toBe(0);
+  });
+
+  it("sets the geographic bounds of the window", async () => {
+    const tile = constantTile(0);
+    const { bounds } = await loadTerrain(45.8326, 6.8652, 10, async () => tile);
+    expect(bounds).toEqual(windowBounds(tileBlock(45.8326, 6.8652, 10)));
+    expect(bounds?.west).toBeCloseTo(6.68, 3);
+    expect(bounds?.east).toBeCloseTo(7.383, 3);
   });
 
   it("uses the scale at the latitude of the block centre", async () => {

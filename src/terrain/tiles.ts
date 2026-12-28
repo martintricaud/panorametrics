@@ -1,4 +1,4 @@
-import type { Terrain } from "./terrain.ts";
+import type { GeoBounds, Terrain } from "./terrain.ts";
 
 const TILE_URL = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium";
 
@@ -65,10 +65,29 @@ export function metresPerSample(latitude: number, zoom: number): number {
   return (EQUATOR_METRES_PER_SAMPLE * Math.cos(toRadians(latitude))) / 2 ** zoom;
 }
 
-/** Latitude in degrees of the horizontal line through the centre of a block. */
-function centreLatitude({ y, zoom }: TileBlock): number {
-  const mercatorY = Math.PI * (1 - (2 * (y + BLOCK_TILES / 2)) / 2 ** zoom);
+/** Longitude in degrees of the western edge of a tile column. It is not wrapped. */
+function columnLongitude(column: number, zoom: number): number {
+  return (column / 2 ** zoom) * 360 - 180;
+}
+
+/** Latitude in degrees of the northern edge of a tile row. */
+function rowLatitude(row: number, zoom: number): number {
+  const mercatorY = Math.PI * (1 - (2 * row) / 2 ** zoom);
   return (Math.atan(Math.sinh(mercatorY)) * 180) / Math.PI;
+}
+
+/**
+ * Returns the geographic edges in degrees of the central 2×2 tiles of a block.
+ * The longitudes are not wrapped. They can be outside [-180, 180] when the block crosses
+ * the 180° meridian, and `west` is always smaller than `east`.
+ */
+export function windowBounds({ x, y, zoom }: TileBlock): GeoBounds {
+  return {
+    north: rowLatitude(y + 1, zoom),
+    south: rowLatitude(y + 3, zoom),
+    west: columnLongitude(x + 1, zoom),
+    east: columnLongitude(x + 3, zoom),
+  };
 }
 
 /**
@@ -145,12 +164,13 @@ export async function loadTerrain(
     data,
     width: BLOCK_SIZE,
     height: BLOCK_SIZE,
-    horizontalScale: metresPerSample(centreLatitude(block), zoom),
+    horizontalScale: metresPerSample(rowLatitude(block.y + BLOCK_TILES / 2, zoom), zoom),
     window: {
       x: BLOCK_SIZE / 4,
       y: BLOCK_SIZE / 4,
       width: BLOCK_SIZE / 2,
       height: BLOCK_SIZE / 2,
     },
+    bounds: windowBounds(block),
   };
 }
